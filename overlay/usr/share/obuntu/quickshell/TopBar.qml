@@ -9,6 +9,7 @@ PanelWindow {
     id: bar
     required property var theme
     required property var diagState
+    required property var monState
 
     anchors {
         top: true
@@ -217,9 +218,28 @@ PanelWindow {
 
             Item { Layout.fillWidth: true }
 
-            // RIGHT: AI Diagnostics + Audio + Network + Battery + Setup + Power
+            // RIGHT: Live RAM Monitor + AI Diagnostics + Audio + Network + Battery + Power
             Row {
                 spacing: 6
+
+                Rectangle {
+                    implicitHeight: 22
+                    implicitWidth: ramLbl.implicitWidth + 12
+                    radius: 5
+                    color: (bar.monState.memory && bar.monState.memory.used_pct >= 85) ? bar.theme.red : bar.theme.surface
+                    Text {
+                        id: ramLbl
+                        anchors.centerIn: parent
+                        text: "RAM " + Math.round((bar.monState.memory && bar.monState.memory.used_pct) || 0) + "%"
+                        color: (bar.monState.memory && bar.monState.memory.used_pct >= 85) ? bar.theme.bg : bar.theme.muted
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: bar.runCmd("obuntu-setup mem")
+                    }
+                }
 
                 Rectangle {
                     implicitHeight: 22

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Obuntu Background System & Memory Monitor every minute
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=1min
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

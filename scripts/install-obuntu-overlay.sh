@@ -137,7 +137,7 @@ if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl disable gdm3 gdm lightdm sddm systemd-networkd-wait-online \
     multipathd apport whoopsie cloud-init cloud-config cloud-final 2>/dev/null || true
   systemctl enable NetworkManager greetd ufw apparmor auditd fail2ban systemd-oomd \
-    obuntu-instant-update.timer obuntu-diagnostics.timer 2>/dev/null || true
+    obuntu-instant-update.timer obuntu-diagnostics.timer obuntu-monitor.timer 2>/dev/null || true
 fi
 
 grep -q '^ID=ubuntu' /etc/os-release

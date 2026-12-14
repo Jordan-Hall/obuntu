@@ -48,6 +48,8 @@ docker run --rm \
     done
     test -f /etc/systemd/zram-generator.conf
     test -f /etc/sysctl.d/98-obuntu-memory.conf
+    test -f /etc/systemd/system/obuntu-monitor.timer
+    obuntu-monitor --json | jq -e ".memory.total_mb > 0 and .status" >/dev/null
     obuntu-mem status
 
     echo "[5/9] Verifying compiled Quickshell binary & official Ubuntu Hyprland/Foot/Ghostty..."

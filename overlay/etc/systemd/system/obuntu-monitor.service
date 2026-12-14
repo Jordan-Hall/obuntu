@@ -1,0 +1,10 @@
+[Unit]
+Description=Obuntu Lightweight Background System & Memory Monitor
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/obuntu-monitor --json
+StandardOutput=null

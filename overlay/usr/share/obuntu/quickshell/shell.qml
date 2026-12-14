@@ -59,6 +59,26 @@ ShellRoot {
         }
     }
 
+    // Live background system/memory monitor telemetry (/run/obuntu/monitor.json)
+    property var monState: ({
+        status: "OK",
+        memory: { used_pct: 0, used_mb: 0, total_mb: 0 },
+        system: { load_1m: 0, disk_root_pct: 0 }
+    })
+
+    FileView {
+        id: monFile
+        path: "/run/obuntu/monitor.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text());
+                if (parsed && parsed.memory) root.monState = parsed;
+            } catch (e) {}
+        }
+    }
+
     // One top bar per connected monitor
     Variants {
         model: Quickshell.screens
@@ -67,6 +87,7 @@ ShellRoot {
             screen: modelData
             theme: root.theme
             diagState: root.diagState
+            monState: root.monState
         }
     }
 
