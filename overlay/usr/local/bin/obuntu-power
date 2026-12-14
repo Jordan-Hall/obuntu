@@ -5,13 +5,28 @@ case "${1:-status}" in
     echo "Active Power Profile: $(powerprofilesctl get 2>/dev/null || echo 'unavailable')"
     powerprofilesctl list 2>/dev/null || true
     echo
+    for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+      [[ -r "$f" ]] && echo "Battery Charge Cap:   $(cat "$f")% (change with: obuntu-power threshold 80|90|100)"
+    done
     upower -i "$(upower -e 2>/dev/null | grep BAT | head -n1)" 2>/dev/null | grep -E 'state|percentage|time to|capacity|energy-full' || echo "AC Desktop (no battery)"
     ;;
   set)
     powerprofilesctl set "${2:?Profile required: power-saver|balanced|performance}"
     echo "Power profile set to: $2"
     ;;
+  threshold)
+    pct="${2:?Percentage required (e.g. 80, 90, 100)}"
+    applied=0
+    for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+      if [[ -e "$f" ]]; then
+        echo "$pct" | sudo tee "$f" >/dev/null
+        echo "Battery charge threshold set to ${pct}% ($f)"
+        applied=1
+      fi
+    done
+    [[ "$applied" -eq 1 ]] || echo "Battery charge threshold not supported by this hardware."
+    ;;
   *)
-    echo "Usage: obuntu-power {status|set <power-saver|balanced|performance>}"
+    echo "Usage: obuntu-power {status|set <power-saver|balanced|performance>|threshold <80|90|100>}"
     ;;
 esac

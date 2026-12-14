@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Obuntu Wayland session wrapper (GPU auto-detect + XDG + user init + Hyprland)
+# Obuntu Wayland Session Wrapper — Adaptive Hybrid GPU (Dell Precision 7680 / Optimus),
+# Discrete NVIDIA Desktop (RTX 4060), Intel/AMD iGPU, ARM64 & VM auto-configuration
 set -euo pipefail
 
 export XDG_CURRENT_DESKTOP="Hyprland"
@@ -14,9 +15,32 @@ export SDL_VIDEODRIVER="wayland"
 export CLUTTER_BACKEND="wayland"
 export ELECTRON_OZONE_PLATFORM_HINT="auto"
 export OZONE_PLATFORM="wayland"
+export MALLOC_ARENA_MAX="2"
 
-# Detect NVIDIA proprietary driver for stable Wayland / RTX 4060 acceleration
-if [[ -e /dev/nvidia0 ]] || lsmod 2>/dev/null | grep -q '^nvidia '; then
+# Smart GPU Topology Detection for Aquamarine / Hyprland 0.53+
+IGPU_CARDS=()
+DGPU_CARDS=()
+
+for card in /dev/dri/card[0-9]*; do
+  [[ -e "$card" ]] || continue
+  sysdev="/sys/class/drm/$(basename "$card")/device"
+  [[ -f "${sysdev}/vendor" ]] || continue
+  vendor="$(cat "${sysdev}/vendor" 2>/dev/null || true)"
+  case "$vendor" in
+    0x8086|0x1002) IGPU_CARDS+=("$card") ;; # Intel or AMD
+    0x10de)        DGPU_CARDS+=("$card") ;; # NVIDIA
+  esac
+done
+
+if [[ ${#IGPU_CARDS[@]} -gt 0 && ${#DGPU_CARDS[@]} -gt 0 ]]; then
+  # HYBRID LAPTOP (e.g., Dell Precision 7680: Intel Raptor Lake iGPU + NVIDIA RTX 2000 Ada)
+  # Put iGPU FIRST so Hyprland renders silently at ~2W while NVIDIA sleeps in RTD3 D3cold!
+  # External dGPU-wired outputs & PRIME offload (obuntu-gpu-run / CUDA / Ollama) still work!
+  ordered=("${IGPU_CARDS[@]}" "${DGPU_CARDS[@]}")
+  export AQ_DRM_DEVICES="$(IFS=:; echo "${ordered[*]}")"
+  export LIBVA_DRIVER_NAME="iHD"
+elif [[ ${#DGPU_CARDS[@]} -gt 0 ]]; then
+  # NVIDIA-ONLY DESKTOP (e.g., RTX 4060 desktop)
   export LIBVA_DRIVER_NAME="nvidia"
   export __GLX_VENDOR_LIBRARY_NAME="nvidia"
   export GBM_BACKEND="nvidia-drm"
@@ -24,7 +48,7 @@ if [[ -e /dev/nvidia0 ]] || lsmod 2>/dev/null | grep -q '^nvidia '; then
   export WLR_NO_HARDWARE_CURSORS="1"
 fi
 
-# Detect VM / software rendering fallback (QEMU/KVM/VirtualBox/VMware)
+# VM / software rendering fallback (QEMU/KVM/VirtualBox/VMware)
 if systemd-detect-virt --quiet 2>/dev/null; then
   export WLR_NO_HARDWARE_CURSORS="1"
   if [[ ! -e /dev/dri/renderD128 ]]; then
@@ -35,9 +59,8 @@ fi
 # Sync user defaults safely on first login / upgrade
 /usr/local/lib/obuntu/init-user.sh || true
 
-# Export environment into systemd user session & dbus
 if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-  dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM || true
+  dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM AQ_DRM_DEVICES || true
 fi
 
 exec Hyprland "$@"

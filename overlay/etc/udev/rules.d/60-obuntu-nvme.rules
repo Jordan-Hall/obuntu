@@ -1,0 +1,2 @@
+# Optimal zero-overhead I/O scheduler for PCIe NVMe SSDs (Samsung PM9A1, Crucial P310, etc.)
+ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/scheduler}="none"

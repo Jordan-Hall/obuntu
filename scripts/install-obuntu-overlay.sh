@@ -70,8 +70,22 @@ command -v add-apt-repository >/dev/null 2>&1 && add-apt-repository -y universe 
 apt-get update
 
 echo "[obuntu 3/7] Installing official Ubuntu 26.04 LTS desktop drivers, Hyprland, Omarchy tools & CE+ security + Quickshell..."
+CPU_PKGS=()
+case "$(uname -m)" in
+  x86_64)
+    if grep -qi GenuineIntel /proc/cpuinfo 2>/dev/null; then
+      CPU_PKGS+=(thermald intel-microcode intel-media-va-driver)
+    elif grep -qi AuthenticAMD /proc/cpuinfo 2>/dev/null; then
+      CPU_PKGS+=(amd64-microcode)
+    else
+      CPU_PKGS+=(thermald intel-microcode amd64-microcode)
+    fi
+    ;;
+esac
+
 apt-get install -y --no-install-recommends \
   linux-firmware ubuntu-drivers-common mesa-vulkan-drivers libva-drm2 va-driver-all \
+  bolt tpm2-tools "${CPU_PKGS[@]}" \
   network-manager wpasupplicant pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth bluez \
   hyprland hyprlock hypridle hyprpaper hyprpicker hyprpolkitagent \
   xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs xwayland \
@@ -104,9 +118,10 @@ network:
 EOF
 chmod 0600 /etc/netplan/01-network-manager-all.yaml
 
-echo "[obuntu 5/7] Deploying clean Obuntu FHS overlay (/usr/local/bin, /usr/share/obuntu, /etc/obuntu)..."
+echo "[obuntu 5/7] Deploying clean Obuntu FHS overlay & applying adaptive hardware tuning..."
 cp -a "${OVERLAY_SRC}/." /
 chmod 0755 /usr/local/bin/obuntu* /usr/local/lib/obuntu/*.sh
+/usr/local/bin/obuntu-hardware-tune apply || true
 
 mkdir -p /etc/greetd
 if [[ -f /etc/greetd/config.toml && ! -f /etc/greetd/config.toml.ubuntu-orig ]]; then
@@ -137,6 +152,7 @@ if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl disable gdm3 gdm lightdm sddm systemd-networkd-wait-online \
     multipathd apport whoopsie cloud-init cloud-config cloud-final 2>/dev/null || true
   systemctl enable NetworkManager greetd ufw apparmor auditd fail2ban systemd-oomd \
+    thermald bolt fstrim.timer \
     obuntu-instant-update.timer obuntu-diagnostics.timer obuntu-monitor.timer 2>/dev/null || true
 fi
 
