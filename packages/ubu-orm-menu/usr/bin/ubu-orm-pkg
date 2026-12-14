@@ -14,10 +14,10 @@ shift || true
 
 case "$cmd" in
   list)
-    list_cat | column -t -s $'\t'
+    list_cat | awk -F'\t' '{printf "%-22s %-16s %s\n", $1, $2, $3}'
     ;;
   search)
-    list_cat | grep -i "${1:-}" | column -t -s $'\t'
+    list_cat | grep -i "${1:-}" | awk -F'\t' '{printf "%-22s %-16s %s\n", $1, $2, $3}'
     ;;
   install)
     pkg="${1:?Package name required}"

@@ -50,7 +50,7 @@ EOF
 
     echo "[4/9] Verifying GNOME bloat is completely excluded..."
     for forbidden in gnome-shell gdm3 ubuntu-desktop ubuntu-desktop-minimal; do
-      if dpkg-query -W -f="${Status}" "$forbidden" 2>/dev/null | grep -q "install ok installed"; then
+      if dpkg-query -W --showformat="\${Status}" "$forbidden" 2>/dev/null | grep -q "install ok installed"; then
         echo "FAIL: Forbidden GNOME package installed: $forbidden" >&2
         exit 1
       fi
