@@ -39,10 +39,10 @@ docker run --rm \
     fi
     echo "  [PASS] Zero custom obuntu-* packages in dpkg — only official Ubuntu packages + quickshell"
 
-    echo "[4/9] Verifying GNOME & Snapd bloat are completely excluded..."
-    for forbidden in gnome-shell gdm3 mutter ubuntu-desktop ubuntu-desktop-minimal snapd packagekit; do
+    echo "[4/9] Verifying GNOME bloat is completely excluded (keeping snapd/CUPS/browsers supported)..."
+    for forbidden in gnome-shell gdm3 mutter ubuntu-desktop ubuntu-desktop-minimal; do
       if dpkg-query -W --showformat="\${Status}" "$forbidden" 2>/dev/null | grep -q "install ok installed"; then
-        echo "FAIL: Forbidden bloat package installed: $forbidden" >&2
+        echo "FAIL: Forbidden GNOME package installed: $forbidden" >&2
         exit 1
       fi
     done

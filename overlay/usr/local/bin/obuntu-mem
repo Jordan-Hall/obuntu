@@ -14,8 +14,6 @@ case "${1:-status}" in
     ps -eo pid,comm,rss --sort=-rss | head -n 13 | awk 'NR==1{printf "%-8s %-22s %s\n",$1,$2,"RSS"} NR>1{printf "%-8s %-22s %.1f MB\n",$1,$2,$3/1024}'
     echo
     echo "--- Footprint Hygiene ---"
-    dpkg-query -W -f='${Status}\n' snapd 2>/dev/null | grep -q "install ok installed" \
-      && echo "  [WARN] snapd installed" || echo "  [PASS] snapd absent (0 MB overhead)"
     dpkg-query -W -f='${Status}\n' gnome-shell 2>/dev/null | grep -q "install ok installed" \
       && echo "  [WARN] gnome-shell installed" || echo "  [PASS] GNOME absent (0 MB overhead)"
     pgrep -x foot >/dev/null 2>&1 && echo "  [PASS] Foot server active (shared ~2-4 MB per terminal)" || true

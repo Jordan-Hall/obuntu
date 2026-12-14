@@ -23,18 +23,18 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-echo "[obuntu 1/7] Stripping ALL GNOME, Snapd & background RAM bloat + pinning out permanently..."
+echo "[obuntu 1/7] Stripping GNOME desktop bloat & telemetry (keeping snapd, CUPS & browsers intact)..."
 apt-get purge -y \
   'ubuntu-desktop*' ubuntu-session \
   'gnome-shell*' 'gnome-session*' gdm3 'mutter*' \
   'gnome-control-center*' 'gnome-settings-daemon*' \
   'gnome-terminal*' gnome-text-editor 'nautilus*' 'yelp*' \
   'rhythmbox*' 'libreoffice*' 'thunderbird*' yaru-theme-gnome-shell \
-  snapd packagekit apport whoopsie ubuntu-report cups-browsed multipath-tools 2>/dev/null || true
+  apport whoopsie ubuntu-report multipath-tools 2>/dev/null || true
 apt-get autoremove --purge -y 2>/dev/null || true
 
 cat > /etc/apt/preferences.d/99-obuntu-no-gnome <<'EOF'
-Package: ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 mutter snapd packagekit
+Package: ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 mutter
 Pin: release *
 Pin-Priority: -1
 EOF
@@ -135,7 +135,7 @@ echo "[obuntu 7/7] Enabling workstation, low-memory ZRAM/OOMD & security service
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl daemon-reload 2>/dev/null || true
   systemctl disable gdm3 gdm lightdm sddm systemd-networkd-wait-online \
-    ModemManager multipathd apport whoopsie cloud-init cloud-config cloud-final 2>/dev/null || true
+    multipathd apport whoopsie cloud-init cloud-config cloud-final 2>/dev/null || true
   systemctl enable NetworkManager greetd ufw apparmor auditd fail2ban systemd-oomd \
     obuntu-instant-update.timer obuntu-diagnostics.timer 2>/dev/null || true
 fi
