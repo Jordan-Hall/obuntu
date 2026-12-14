@@ -17,6 +17,7 @@ Commands:
   theme [args]       List, set, toggle, preview or rollback themes
   update [args]      Run instant upstream security & desktop updates
   diag [args]        Run system, CE+, Qualys & AI diagnostics (--ai, --json, --evidence)
+  mem [status|trim]  Show live RAM / ZRAM footprint or trim caches
   dictate [args]     Control local AI voice dictation (toggle, start, stop, status, setup)
   ai [args]          AI developer agents & local LLM controls
   capture [mode]     Screenshot, screen recording, OCR, colour picker
@@ -49,6 +50,7 @@ case "$cmd" in
   theme)         exec obuntu-theme-set "$@" ;;
   update)        exec obuntu-update "$@" ;;
   diag)          exec obuntu-diag "$@" ;;
+  mem)           exec obuntu-mem "$@" ;;
   dictate)       exec obuntu-dictate "$@" ;;
   ai)            exec obuntu-ai "$@" ;;
   capture)       exec obuntu-capture "$@" ;;

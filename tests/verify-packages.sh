@@ -39,13 +39,16 @@ docker run --rm \
     fi
     echo "  [PASS] Zero custom obuntu-* packages in dpkg — only official Ubuntu packages + quickshell"
 
-    echo "[4/9] Verifying GNOME bloat is completely excluded..."
-    for forbidden in gnome-shell gdm3 ubuntu-desktop ubuntu-desktop-minimal; do
+    echo "[4/9] Verifying GNOME & Snapd bloat are completely excluded..."
+    for forbidden in gnome-shell gdm3 mutter ubuntu-desktop ubuntu-desktop-minimal snapd packagekit; do
       if dpkg-query -W --showformat="\${Status}" "$forbidden" 2>/dev/null | grep -q "install ok installed"; then
-        echo "FAIL: Forbidden GNOME package installed: $forbidden" >&2
+        echo "FAIL: Forbidden bloat package installed: $forbidden" >&2
         exit 1
       fi
     done
+    test -f /etc/systemd/zram-generator.conf
+    test -f /etc/sysctl.d/98-obuntu-memory.conf
+    obuntu-mem status
 
     echo "[5/9] Verifying compiled Quickshell binary & official Ubuntu Hyprland/Foot/Ghostty..."
     command -v quickshell

@@ -25,7 +25,7 @@ PanelWindow {
     property bool dictateActive: false
 
     Timer {
-        interval: 2000
+        interval: 5000
         running: true
         repeat: true
         triggeredOnStart: true

@@ -257,6 +257,7 @@ def apply_theme(name: str, reload_apps: bool = True):
                        stderr=subprocess.DEVNULL, check=False)
         subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         if bg_target.suffix == ".png":
+            subprocess.run(["hyprctl", "hyprpaper", "unload", "all"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             subprocess.run(["hyprctl", "hyprpaper", "preload", str(bg_target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             subprocess.run(["hyprctl", "hyprpaper", "wallpaper", f",{bg_target}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         subprocess.run(["pkill", "-SIGUSR2", "waybar"], stderr=subprocess.DEVNULL, check=False)

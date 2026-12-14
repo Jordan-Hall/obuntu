@@ -93,6 +93,7 @@
         {"id": "hw_audio",    "icon": "󰕾", "label": "Audio (PipeWire)",       "action": "obuntu-setup audio"},
         {"id": "hw_bt",       "icon": "󰂯", "label": "Bluetooth Devices",      "action": "obuntu-setup bluetooth"},
         {"id": "hw_power",    "icon": "󰁹", "label": "Battery & Power",        "action": "obuntu-setup power"},
+        {"id": "hw_mem",      "icon": "󰍛", "label": "Memory & ZRAM Footprint","action": "obuntu-setup mem"},
         {"id": "hw_disks",    "icon": "󰋊", "label": "Disks & LUKS2",          "action": "obuntu-security fde"}
       ]
     },

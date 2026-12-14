@@ -84,6 +84,9 @@ case "$mod" in
   gpu)
     obuntu_term_run "GPU Diagnostics" bash -lc "obuntu-hardware gpu; read -rp 'Press Enter...'"
     ;;
+  mem)
+    obuntu_term_run "Memory & ZRAM Footprint" bash -lc "obuntu-mem status; echo; read -rp 'Trim page cache now? [y/N]: ' yn; [[ \"\$yn\" =~ ^[Yy]$ ]] && obuntu-mem trim; read -rp 'Press Enter...'"
+    ;;
   keyboard)
     obuntu_term_run "Keyboard Setup" bash -lc "localectl status; echo; read -rp 'XKB layout (default gb, preserves AltGr): ' lay; lay=\${lay:-gb}; sudo localectl set-keymap \"\$lay\" || true; hyprctl keyword input:kb_layout \"\$lay\" 2>/dev/null || true; read -rp 'Press Enter...'"
     ;;

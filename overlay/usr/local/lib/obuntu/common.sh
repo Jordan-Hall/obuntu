@@ -29,7 +29,9 @@ obuntu_notify() {
 obuntu_term_run() {
   local title="$1"
   shift
-  if command -v foot >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  if command -v footclient >/dev/null 2>&1 && pgrep -x foot >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    footclient --app-id="obuntu-float" --title="$title" -- "$@"
+  elif command -v foot >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
     foot --app-id="obuntu-float" --title="$title" -- "$@"
   elif command -v ghostty >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
     ghostty --title="$title" -e "$@"

@@ -73,7 +73,7 @@ docker run --rm \
       -outdev "/dist/${OUT_NAME}" \
       -volid "${VOLID}" \
       -boot_image any replay \
-      -rm_r /pool/restricted /pool/main/z/zfs-linux /pool/main/o/openvswitch /pool/main/s/s390-tools -- \
+      -rm_r /pool/restricted /pool/main/l/llvm-toolchain-21 /pool/main/z/zfs-linux /pool/main/o/openvswitch /pool/main/s/s390-tools -- \
       -update "/iso-src/grub/grub.cfg" "/boot/grub/grub.cfg" \
       -map "/iso-src/autoinstall" "/autoinstall" \
       -map "/obuntu-overlay" "/obuntu-overlay" \

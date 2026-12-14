@@ -59,12 +59,9 @@ jobs:
           name: quickshell-deb-${{ matrix.arch }}
           path: build/debs/quickshell_*.deb
 
-  verify-and-publish:
+  verify-and-package:
     needs: build-quickshell
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -96,7 +93,14 @@ jobs:
         with:
           path: build/apt-repo
 
+  deploy:
+    needs: verify-and-package
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy instant upstream APT repo to GitHub Pages
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         id: deployment
         uses: actions/deploy-pages@v4
