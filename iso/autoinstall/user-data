@@ -7,11 +7,15 @@ autoinstall:
   locale: en_GB.UTF-8
   keyboard:
     layout: gb
-  # Clean Omarchy-style TUI prompts for Wi-Fi/Network, LUKS2 FDE storage & user identity (zero GNOME live bloat!)
+  # Opinionated Obuntu defaults: Btrfs (@ + @home) pre-selected for Snapper + GRUB2 OS rollback.
+  # Keeps network, storage (confirm target NVMe + enter your LUKS2 passphrase) & identity interactive.
   interactive-sections:
     - network
     - storage
     - identity
+  storage:
+    layout:
+      name: btrfs
   updates: security
   apt:
     fallback: continue-anyway
