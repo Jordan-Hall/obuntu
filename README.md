@@ -1,8 +1,10 @@
 # Obuntu
 
-**The desktop you love, on the OS IT already trusts.**
+**Get Linux approved at work.**
 
-Obuntu is real Ubuntu 26.04 LTS with a fast, keyboard-first desktop, private on-device AI and an undo button for the whole OS. Your vulnerability scanner sees plain Ubuntu, so the laptop gets approved. You get a machine you actually enjoy using.
+Obuntu is genuine Ubuntu 26.04 LTS, so the security review says yes. Then it gives you the desktop you would have built yourself: tiling windows, everything on the keyboard, AI that never leaves the laptop, and an undo button for the whole OS.
+
+**[Boot it in your browser](https://jordan-hall.github.io/obuntu/#try)**: a real Linux kernel compiled to WebAssembly runs Ubuntu 26.04.1 and the Obuntu tools in a browser tab. Run `cat /etc/os-release` or `obuntu-diag` and check the claims yourself. No install, and nothing you type leaves your computer.
 
 [Download the ISO](https://github.com/Jordan-Hall/obuntu/releases) · [Website](https://jordan-hall.github.io/obuntu/) · [CE+ & Qualys guide](docs/CYBER-ESSENTIALS-PLUS-AND-QUALYS.md)
 
@@ -105,7 +107,7 @@ The keyboard-first workflow builds on ideas from the Hyprland community, includi
 | `overlay/` | Everything Obuntu adds to a system: desktop configs, themes, `obuntu-*` tools, hardening |
 | `iso/` | Autoinstall and GRUB config for the bootable images |
 | `scripts/` | Build the Quickshell `.deb`, signed APT repo, ISO; install the overlay |
-| `site/` | The project website, published to GitHub Pages with the APT repo |
+| `site/` | The project website, published to GitHub Pages with the APT repo. `site/try/` builds the in-browser demo image (Ubuntu 26.04.1 arm64 + Obuntu tools) for [unkernel](https://github.com/pithings/unkernel); `scripts/build-site.sh` assembles it all |
 | `tests/` | Package and ISO verification |
 | `docs/` | Compliance guide and feature matrix |
 

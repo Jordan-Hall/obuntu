@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Build the "try it in your browser" image: genuine Ubuntu 26.04.1 (arm64,
+# Canonical's ubuntu-base) with the Obuntu command-line overlay, packed as an
+# ext4 file system labelled kwroot so unkernel (Linux compiled to WebAssembly)
+# can boot it in a browser tab.
+#
+#   site/try/build-image.sh            -> build/try/obuntu.ext4
+#
+# Nothing here runs arm64 code: packages are unpacked with dpkg-deb inside an
+# amd64 Ubuntu container (root, so ownership and setuid bits are right) and
+# registered in dpkg's status file. The unkernel init glue (kw-init and
+# friends, GPL-2.0-or-later) is taken from a pinned unkernel commit.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+OUT_DIR="${OUT_DIR:-${ROOT_DIR}/build/try}"
+CACHE="${ROOT_DIR}/build/try-cache"
+
+UBUNTU_BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04.1-base-arm64.tar.gz"
+UBUNTU_BASE_SHA256="5a1906794ced63a71a8119c3f211ef5f0bbe0a243001b4bbd41fdf80c5b219fd"
+UNKERNEL_REPO="https://github.com/pithings/unkernel.git"
+UNKERNEL_COMMIT="294f21348e98458a950cb2638f836e27114c7e22"
+# Small on purpose: the browser fetches only what it reads, but every
+# package is more to download. python3 runs obuntu-diag and obuntu-mcp.
+EXTRA_PACKAGES="python3 sudo procps less nano jq"
+
+mkdir -p "$OUT_DIR" "$CACHE"
+
+tarball="$CACHE/$(basename "$UBUNTU_BASE_URL")"
+if ! echo "$UBUNTU_BASE_SHA256  $tarball" | sha256sum -c --status 2>/dev/null; then
+  curl -fL --retry 3 -o "$tarball" "$UBUNTU_BASE_URL"
+  echo "$UBUNTU_BASE_SHA256  $tarball" | sha256sum -c -
+fi
+
+uk="$CACHE/unkernel"
+if [ "$(git -C "$uk" rev-parse HEAD 2>/dev/null || true)" != "$UNKERNEL_COMMIT" ]; then
+  rm -rf "$uk"
+  git init -q "$uk"
+  git -C "$uk" fetch -q --depth 1 "$UNKERNEL_REPO" "$UNKERNEL_COMMIT"
+  git -C "$uk" checkout -q FETCH_HEAD
+fi
+
+docker run --rm --platform linux/amd64 \
+  -v "$tarball:/in/base.tar.gz:ro" \
+  -v "$uk/guest/distro/debian/rootfs:/in/kw:ro" \
+  -v "$ROOT_DIR/overlay:/in/overlay:ro" \
+  -v "$ROOT_DIR/site/try/guest:/in/guest:ro" \
+  -v "$OUT_DIR:/out" \
+  -e EXTRA_PACKAGES="$EXTRA_PACKAGES" \
+  -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+  ubuntu:26.04 bash -euo pipefail -c '
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq --no-install-recommends e2fsprogs ca-certificates python3 >/dev/null
+
+R=/stage
+mkdir -p $R && tar -xzf /in/base.tar.gz -C $R
+
+# --- extra packages: resolve against the arm64 root, unpack, register -------
+A=(-o Dir=$R -o APT::Architecture=arm64 -o "APT::Architectures::=arm64" -o Debug::NoLocking=1
+   -o Dir::State::status=$R/var/lib/dpkg/status -o APT::Sandbox::User=root)
+apt-get "${A[@]}" -qq update
+apt-get "${A[@]}" -y -qq --download-only --no-install-recommends install $EXTRA_PACKAGES
+python3 - "$R" <<"PY"
+import glob, os, subprocess, sys
+R = sys.argv[1]
+status = os.path.join(R, "var/lib/dpkg/status")
+for deb in sorted(glob.glob(f"{R}/var/cache/apt/archives/*.deb")):
+    subprocess.run(["dpkg-deb", "-x", deb, R], check=True)
+    ctrl = subprocess.run(["dpkg-deb", "-f", deb], check=True, capture_output=True, text=True).stdout.rstrip("\n")
+    fields = dict(l.split(": ", 1) for l in ctrl.splitlines() if ": " in l and not l.startswith(" "))
+    pkg, arch = fields["Package"], fields.get("Architecture", "all")
+    lines = ctrl.splitlines()
+    lines.insert(1, "Status: install ok installed")
+    with open(status, "a") as f:
+        f.write("\n".join(lines) + "\n\n")
+    name = f"{pkg}:{arch}" if fields.get("Multi-Arch") == "same" else pkg
+    files = subprocess.run(["dpkg-deb", "--fsys-tarfile", deb], check=True, capture_output=True).stdout
+    listing = subprocess.run(["tar", "-t"], input=files, check=True, capture_output=True).stdout.decode()
+    paths = ["/." ] + ["/" + p.lstrip("./").rstrip("/") for p in listing.splitlines() if p not in ("./", ".")]
+    with open(os.path.join(R, f"var/lib/dpkg/info/{name}.list"), "w") as f:
+        f.write("\n".join(paths) + "\n")
+    print("unpacked", pkg)
+PY
+rm -rf $R/var/cache/apt/archives/*.deb $R/var/cache/apt/*.bin
+# Ubuntu 26.04 ships sudo as sudo.ws (or sudo-rs); Ubuntu wires /usr/bin/sudo
+# with alternatives in postinst, which we do not run.
+if [ ! -e $R/usr/bin/sudo ]; then
+  s=$(ls $R/usr/bin/sudo.ws $R/usr/lib/cargo/bin/sudo $R/usr/bin/sudo-rs 2>/dev/null | head -1 || true)
+  [ -n "$s" ] && ln -s "${s#$R}" $R/usr/bin/sudo
+  [ -L $R/usr/bin/sudo ] || [ -e $R/usr/bin/sudo ] || { echo "no sudo binary found" >&2; exit 1; }
+fi
+[ -e $R/usr/bin/python3 ] || ln -s "$(basename $(ls $R/usr/bin/python3.* | grep -E "python3\.[0-9]+$" | head -1))" $R/usr/bin/python3
+
+# --- unkernel init glue (from the pinned unkernel Debian image) -------------
+for f in usr/local/sbin/kw-init usr/local/sbin/poweroff usr/local/sbin/reboot usr/local/sbin/halt \
+         usr/sbin/runlevel etc/sudoers.d/kw-user etc/profile.d/kw-prompt.sh; do
+  install -D -m "$( [ -x /in/kw/$f ] && echo 755 || echo 644 )" /in/kw/$f $R/$f
+done
+chmod 440 $R/etc/sudoers.d/kw-user
+ln -sf /usr/local/sbin/kw-init $R/sbin/init 2>/dev/null || ln -sf /usr/local/sbin/kw-init $R/usr/sbin/init
+echo obuntu > $R/usr/lib/kw-distro
+echo "obuntu-26.04.1-$(date -u +%Y%m%d)" > $R/usr/lib/kw-image
+echo "[ -r /usr/lib/kw/shrc ] && . /usr/lib/kw/shrc" >> $R/etc/bash.bashrc
+
+# --- the Obuntu overlay (command line only: no desktop in a browser tab) ----
+cp -a /in/overlay/usr/local/bin/obuntu* $R/usr/local/bin/
+cp -a /in/overlay/usr/local/lib/. $R/usr/local/lib/
+mkdir -p $R/etc/obuntu $R/usr/share/obuntu
+cp -a /in/overlay/etc/obuntu/. $R/etc/obuntu/
+cp -a /in/overlay/usr/share/obuntu/. $R/usr/share/obuntu/
+cp -a /in/guest/. $R/
+echo obuntu > $R/etc/hostname
+printf "127.0.0.1 localhost\n127.0.1.1 obuntu\n::1 localhost ip6-localhost ip6-loopback\n" > $R/etc/hosts
+
+# --- the user account (uid 1000, passwordless sudo) -------------------------
+echo "user:x:1000:1000:Obuntu:/home/user:/bin/bash" >> $R/etc/passwd
+echo "user:x:1000:" >> $R/etc/group
+echo "user:*:20000:0:99999:7:::" >> $R/etc/shadow
+echo "user:!::" >> $R/etc/gshadow
+for g in sudo users; do sed -i "s/^\($g:[^:]*:[^:]*:\)\(.*\)$/\1\2,user/; s/:,user$/:user/" $R/etc/group; done
+mkdir -p $R/home/user && cp -a $R/etc/skel/. $R/home/user/
+cp $R/etc/obuntu-try/README $R/home/user/README 2>/dev/null || true
+chown -R 1000:1000 $R/home/user && chmod 700 $R/home/user
+
+# --- trim what a demo never reads ------------------------------------------
+rm -rf $R/usr/share/doc/* $R/usr/share/man/* $R/usr/share/info/* $R/var/lib/apt/lists/*
+find $R/usr/share/locale -mindepth 1 -maxdepth 1 ! -name "en*" -exec rm -rf {} +
+
+kb=$(du -sk $R | cut -f1)
+size=$(( kb * 115 / 100 / 1024 + 48 ))M
+rm -f /out/obuntu.ext4
+mke2fs -q -t ext4 -L kwroot -m 0 -O ^has_journal -E root_owner=0:0 -d $R /out/obuntu.ext4 $size
+e2fsck -fy /out/obuntu.ext4 >/dev/null || true
+resize2fs -M /out/obuntu.ext4 >/dev/null 2>&1 || true
+chown $HOST_UID:$HOST_GID /out/obuntu.ext4
+ls -la /out/obuntu.ext4
+'
+sha256sum "$OUT_DIR/obuntu.ext4" | tee "$OUT_DIR/obuntu.ext4.sha256"

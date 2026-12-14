@@ -1,0 +1,12 @@
+Obuntu, running in this browser tab.
+Ubuntu 26.04.1 LTS from Canonical's
+archive, plus the Obuntu tools, on a
+real Linux kernel built for WebAssembly.
+Terminal only: the desktop needs real
+hardware.
+
+Try:
+  cat /etc/os-release
+  obuntu-pkg list
+  obuntu-diag
+  cat README

@@ -21,6 +21,7 @@ fi
 docker run --rm \
   -v "${DEBS_DIR}:/debs:ro" \
   -v "${REPO_DIR}:/repo" \
+  -v "${ROOT_DIR}/site:/site:ro" \
   -v "${KEY_DIR}:/gpg" \
   ubuntu:26.04 bash -lc '
     set -euo pipefail
@@ -83,20 +84,8 @@ EOF
     gpg --batch --yes --default-key "security@obuntu.local" -abs -o dists/resolute/Release.gpg dists/resolute/Release
     gpg --batch --yes --default-key "security@obuntu.local" --clearsign -o dists/resolute/InRelease dists/resolute/Release
 
-    cat > /repo/index.html <<HTML
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Obuntu Multi-Arch Signed APT Repository (Ubuntu 26.04 LTS)</title>
-<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem;background:#0f172a;color:#f1f5f9}
-code,pre{background:#1e293b;padding:.2rem .4rem;border-radius:6px;color:#38bdf8}pre{padding:1rem;overflow-x:auto}a{color:#22c55e}</style>
-</head><body>
-<h1>Obuntu — Official Ubuntu 26.04 LTS + Omarchy Overlay (amd64 &amp; arm64)</h1>
-<p>100% genuine official Ubuntu 26.04 LTS (<code>resolute</code>) packages for Intel/AMD 64-bit (<code>amd64</code>) and ARM 64-bit (<code>arm64</code>). Provides upstream signed <code>quickshell</code> builds and the GPG-signed Obuntu overlay.</p>
-<pre>git clone https://github.com/Jordan-Hall/obuntu.git
-cd obuntu
-sudo ./scripts/install-obuntu-overlay.sh</pre>
-<p>Files: <a href="obuntu-archive-keyring.gpg">obuntu-archive-keyring.gpg</a> | <a href="dists/resolute/InRelease">InRelease</a> | <a href="obuntu-overlay.tar.gz">obuntu-overlay.tar.gz</a></p>
-</body></html>
-HTML
+    # Marketing landing page (site/index.html) doubles as the APT repo front page
+    cp /site/index.html /repo/index.html
 
     echo "[apt-repo] Multi-arch (amd64 + arm64) signed APT repository generated in /repo"
     ls -la /repo/pool/main/ /repo/dists/resolute/

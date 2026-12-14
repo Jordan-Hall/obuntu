@@ -77,6 +77,11 @@ jobs:
           OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
         run: ./scripts/build-apt-repo.sh
 
+      - name: Build landing page and in-browser demo (unkernel + Ubuntu 26.04 image)
+        run: |
+          ./scripts/build-site.sh build/site
+          sudo cp -r build/site/. build/apt-repo/
+
       - name: Verify clean pure-Ubuntu installation on official ubuntu:26.04
         run: ./tests/verify-packages.sh
 
