@@ -1,25 +1,28 @@
-# Omarchy → Obuntu (Ubuntu 26.04 LTS) Feature Parity Matrix
+# Omarchy → Obuntu (Official Ubuntu 26.04.1 LTS Desktop) Feature Parity Matrix
 
-| Omarchy Component | Obuntu Implementation | Package |
+All system packages are **official Canonical Ubuntu 26.04 LTS packages** (except `quickshell`, built daily from upstream against Ubuntu 26.04 Qt6 ABI), with GNOME completely stripped and Obuntu's configs/scripts deployed cleanly under `/usr/local/bin/`, `/usr/share/obuntu/`, and `/etc/obuntu/`.
+
+| Omarchy Component | Obuntu Implementation | Source |
 |---|---|---|
-| Arch Linux base | Official **Ubuntu 26.04.1 LTS Desktop** base (full Desktop drivers/firmware/Wi-Fi, GNOME completely stripped, `/etc/os-release` intact for Qualys) | `obuntu-base` |
-| `pacman` / `yay` / AUR | Official Ubuntu `apt` + GPG-signed Obuntu APT repo + approved software catalogue (`obuntu-pkg`) | `obuntu-menu` |
-| Omarchy delayed mirror | **Direct upstream Ubuntu `resolute-security` & `resolute-updates`** + 4h instant `unattended-upgrades` + CI signed APT repo | `obuntu-updates` |
-| Limine / Arch boot | Official Ubuntu **signed GRUB2 + UEFI Secure Boot shim + LUKS2 FDE** | ISO / `obuntu-policy` |
-| Hyprland compositor | Official Ubuntu 26.04 `hyprland` + complete Omarchy Hyprlang config (dwindle/master/floating/grouped/scratchpad/10 workspaces) | `obuntu-hyprland` |
-| Omarchy Quickshell | **Quickshell `v0.3.2`** compiled natively on Ubuntu 26.04 (`quickshell_*.deb`) + custom QML `TopBar` + automatic Waybar/Mako fallback | `quickshell`, `obuntu-shell` |
-| Login manager | Stripped-back **`greetd` + `tuigreet`** (zero GDM3 / zero GNOME) + TTY recovery | `obuntu-session` |
-| Unified Command Menu (`Super+Space`) | Searchable `obuntu-menu` (Apps, Appearance, Setup, Security, AI & Diagnostics, Install/Remove, Update, Capture, Toggle, Dev, WebApps, Hardware, Utilities, Recovery, Hotkeys, System) | `obuntu-menu` |
-| Quick Actions (`Super+Ctrl+Alt+Space`) | `obuntu-quick-actions` + direct `Super+Ctrl+Alt+*` hotkeys (AI Diag, Security, Setup, Instant Updates, Theme cycle, Night-Light, Presentation/DND, Clipboard wipe) | `obuntu-menu`, `obuntu-hyprland` |
-| Setup Hub | `obuntu-setup` (Wi-Fi/VPN, PipeWire audio, Bluetooth, displays, UK AltGr-safe keyboard, power profiles, fingerprint, FIDO2/YubiKey, Qualys, DNS/Timezone, printers, firmware) | `obuntu-menu` |
-| Security Hub | `obuntu-security` (CE+ audit, AI triage, Evidence export, Qualys check, UFW, LUKS2/Secure Boot, AppArmor/Auditd, Passwordless-sudo check, USB policy, Screen lock, Clipboard/Capture wipe) | `obuntu-menu`, `obuntu-policy` |
-| Shortcut Reference (`Super+K`) | Dynamically parsed from `bindings.conf` + `~/.config/hypr/user.conf` (`obuntu-hotkeys`) | `obuntu-hyprland` |
-| Theme Engine | Single-source TOML engine with **16 coordinated themes** (`obuntu-theme-set`), live hot-reload, wallpaper SVG/PNG generator, cycling & rollback | `obuntu-themes` |
-| Terminal & Shell | **Foot** (default) + **Ghostty** (optional), Bash, Starship, Tmux, Zoxide, Fzf, Ripgrep, `fd`/`bat` shims, Eza, Btop, Fastfetch, Direnv | `obuntu-terminal`, `obuntu-cli` |
-| Capture, Recording & OCR | Grim + Slurp + `wf-recorder` (PipeWire audio) + Hyprpicker + local offline Tesseract OCR + CE+ retention purge | `obuntu-capture` |
-| Clipboard | `wl-clipboard` + `cliphist` (RAM-only in Enterprise profile + instant CE+ wipe) | `obuntu-clipboard` |
-| AI Diagnostics & CE+ | `obuntu-diag` (`--ai`, `--json`, `--evidence`) + `obuntu-qualys-check` + 15-min systemd telemetry into Quickshell top bar | `obuntu-diagnostics` |
-| AI Voice Dictation | `obuntu-dictate` (`Alt+Space`, UK `AltGr`-safe, local offline Whisper/Voxtype, `en-GB` default) | `obuntu-dictation` |
-| AI Developer Integration | `obuntu-ai` (`Super+Ctrl+X`) + `/etc/obuntu/ai-policy.toml` (local-only & PII redaction by default) | `obuntu-ai` |
-| Web Apps | `obuntu-webapp` isolated profiles (Teams, Outlook, M365, GitHub, Claude, ChatGPT, Grafana) | `obuntu-webapps` |
-| Config Recovery | `obuntu-recovery` snapshot & rollback | `obuntu-recovery` |
+| Arch Linux base | Official **Ubuntu 26.04.1 LTS Desktop** (full Desktop drivers/NVIDIA/Wi-Fi, **all GNOME stripped & APT-pinned out**, `/etc/os-release` intact for Qualys) | Official Ubuntu 26.04.1 ISO |
+| `pacman` / `yay` / AUR | Official Ubuntu `apt` + approved signed catalogue (`obuntu-pkg`) | Official Ubuntu APT |
+| Omarchy delayed mirror | **Direct upstream Ubuntu `resolute-security` & `resolute-updates`** + 4h instant `unattended-upgrades` + daily CI signed `quickshell` repo | Official Ubuntu APT + GitHub Pages |
+| Limine / Arch boot | Official Ubuntu **signed GRUB2 + UEFI Secure Boot shim + LUKS2 FDE** | Official Ubuntu Boot Chain |
+| Hyprland compositor | Official Ubuntu `hyprland` + complete Omarchy Hyprlang config (dwindle/master/floating/grouped/scratchpad/10 workspaces) | Official Ubuntu + `/usr/share/obuntu/hypr/` |
+| Omarchy Quickshell | **Quickshell `v0.3.2`** (`quickshell_*.deb`) + native QML `TopBar` & obsidian `MenuOverlay` + automatic Waybar/Fuzzel/Mako fallback | Signed `quickshell` APT + `/usr/share/obuntu/quickshell/` |
+| Login manager | Stripped-back official Ubuntu **`greetd` + `tuigreet`** (zero GDM3 / zero GNOME) + TTY recovery | Official Ubuntu + `/usr/share/obuntu/greetd/` |
+| Unified Command Menu (`Super+Space`) | Exact Omarchy Quattro `Go...` tree (`Apps`, `Appearance`, `Trigger`, `Setup`, `Install`, `Remove`, `Update`, `Learn`, `System`) | `/usr/share/obuntu/menu/omarchy-menu.json` |
+| Quick Actions (`Super+Ctrl+Alt+Space`) | `obuntu-quick-actions` + direct `Super+Ctrl+Alt+*` hotkeys | `/usr/local/bin/obuntu-quick-actions` |
+| Tailscale & Taildrop | Full Tailscale signed Ubuntu APT setup, connect/disconnect, exit nodes, Taildrop send & receive | `/usr/local/bin/obuntu-tailscale`, `obuntu-share` |
+| Setup Hub | Exact Omarchy `Setup...` (`Defaults`, `Plugins`, `Security`, `Git`, `Config`, `Keyboard`, `Input`, `Region`, `Network` incl. Tailscale/DNS/Hostname/Wi-Fi QR) | `/usr/local/bin/obuntu-setup` |
+| Security Hub | All Omarchy security controls + CE+ (`CE+ Audit`, `AI Security Diag`, `Evidence Export`, `Qualys`, `SSH`, `Fingerprint`, `FIDO2`, `Secure Boot & LUKS2`, `TPM2`, `UFW`, `AppArmor & Auditd`, `Sudoless Docker`, `Passwordless Sudo/Login`, `USB Policy`) | `/usr/local/bin/obuntu-security` |
+| Shortcut Reference (`Super+K`) | Dynamically parsed from `bindings.conf` + `~/.config/hypr/user.conf` | `/usr/local/bin/obuntu-hotkeys` |
+| Theme Engine | Single-source TOML engine with **16 coordinated themes**, live hot-reload, wallpaper generator, cycling & rollback | `/usr/local/bin/obuntu-theme-set` |
+| Terminal & Shell | Official Ubuntu **Foot** (default) + **Ghostty**, Bash, Starship, Tmux, Zoxide, Fzf, Ripgrep, `fd`/`bat` shims, Eza, Btop, Fastfetch, Direnv | Official Ubuntu + `/usr/share/obuntu/` |
+| Capture, Recording, OCR & QR | Official Ubuntu Grim + Slurp + `wf-recorder` + Hyprpicker + local Tesseract OCR + `zbarimg` QR scan + CE+ capture purge | Official Ubuntu + `/usr/local/bin/obuntu-capture` |
+| Clipboard | Official Ubuntu `wl-clipboard` + `cliphist` (RAM-only + instant CE+ wipe) | Official Ubuntu + `/usr/local/bin/obuntu-clipboard` |
+| AI Diagnostics & CE+ | `obuntu-diag` (`--ai`, `--json`, `--evidence`) + `obuntu-qualys-check` + 15-min systemd telemetry into Quickshell top bar | `/usr/local/bin/obuntu-diag` |
+| AI Voice Dictation | `obuntu-dictate` (`Alt+Space`, UK `AltGr`-safe, local offline Whisper/Voxtype, `en-GB` default) | `/usr/local/bin/obuntu-dictate` |
+| AI Developer Integration | `obuntu-ai` (`Super+Ctrl+X`) + `/etc/obuntu/ai-policy.toml` (local-only & PII redaction by default) | `/usr/local/bin/obuntu-ai` |
+| Web Apps | 18 isolated WebApp presets (Teams, Outlook, M365, GitHub, Claude, ChatGPT, DeepSeek, Basecamp, HEY, Zoom, WhatsApp, Discord, Spotify, YouTube, X, Maps, Photos, Grafana) | `/usr/local/bin/obuntu-webapp` |
+| Config Recovery | Config snapshot & rollback manager | `/usr/local/bin/obuntu-recovery` |

@@ -59,8 +59,11 @@ def count_pending_security_updates():
 
 
 def check_gnome_excluded():
-    rc, out, _ = run_cmd(["dpkg-query", "-W", "-f=${Status}\n", "gnome-shell"])
-    return not (rc == 0 and "install ok installed" in out)
+    for pkg in ("gnome-shell", "gdm3", "mutter", "ubuntu-desktop", "ubuntu-desktop-minimal"):
+        rc, out, _ = run_cmd(["dpkg-query", "-W", "-f=${Status}\n", pkg])
+        if rc == 0 and "install ok installed" in out:
+            return False, f"{pkg} detected"
+    return True, "GNOME completely absent"
 
 
 def check_passwordless_sudo():
@@ -85,7 +88,7 @@ def check_passwordless_sudo():
 def collect():
     osr = parse_os_release()
     official_ubuntu = (osr.get("ID") == "ubuntu" and osr.get("VERSION_ID", "").startswith("26.04"))
-    gnome_stripped = check_gnome_excluded()
+    gnome_stripped, gnome_detail = check_gnome_excluded()
     total_upd, sec_upd = count_pending_security_updates()
     reboot_req = pathlib.Path("/var/run/reboot-required").is_file()
 
@@ -135,7 +138,7 @@ def collect():
 
     checks = [
         {"id": "OS-01", "area": "Qualys/OS", "name": "Genuine Official Ubuntu 26.04 LTS (/etc/os-release)", "pass": official_ubuntu, "detail": osr.get("PRETTY_NAME", "Unknown")},
-        {"id": "OS-02", "area": "Minimal",   "name": "GNOME Desktop Excluded (Stripped-back Base)",        "pass": gnome_stripped,  "detail": "GNOME absent" if gnome_stripped else "gnome-shell detected"},
+        {"id": "OS-02", "area": "Minimal",   "name": "GNOME Desktop Completely Stripped",                  "pass": gnome_stripped,  "detail": gnome_detail},
         {"id": "CE-01", "area": "Updates",   "name": "Direct Upstream Ubuntu Security Repos (No Delay)",   "pass": instant_upstream,"detail": "Direct Ubuntu archive/security configured" if instant_upstream else "Check APT sources"},
         {"id": "CE-02", "area": "Updates",   "name": "Unattended Security Upgrades Active",                "pass": ua_enabled,      "detail": "Enabled (4h instant sync)" if ua_enabled else "Disabled"},
         {"id": "CE-03", "area": "Updates",   "name": "Zero Pending Security Patches (14-day CE+ SLA)",     "pass": sec_upd == 0,    "detail": f"{sec_upd} security / {total_upd} total pending; reboot_required={reboot_req}"},

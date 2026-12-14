@@ -22,12 +22,25 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-echo "[obuntu 1/6] Stripping GNOME bloat while preserving Ubuntu 26.04 Desktop drivers, kernel & identity..."
+echo "[obuntu 1/6] Stripping ALL GNOME desktop bloat & blocking future reinstallation via APT pin..."
 apt-get purge -y \
-  ubuntu-desktop ubuntu-desktop-minimal ubuntu-session \
-  gnome-shell gdm3 gnome-control-center gnome-terminal gnome-text-editor \
-  nautilus yelp gnome-initial-setup rhythmbox libreoffice-core || true
+  'ubuntu-desktop*' ubuntu-session \
+  'gnome-shell*' 'gnome-session*' gdm3 'mutter*' \
+  'gnome-control-center*' 'gnome-settings-daemon*' \
+  'gnome-terminal*' gnome-text-editor gnome-calculator gnome-calendar \
+  gnome-clocks gnome-disk-utility gnome-font-viewer gnome-initial-setup \
+  gnome-logs gnome-power-manager gnome-remote-desktop gnome-snapshot \
+  gnome-system-monitor gnome-tour 'nautilus*' 'yelp*' \
+  'evince*' loupe papers 'totem*' 'rhythmbox*' 'libreoffice*' 'thunderbird*' \
+  yaru-theme-gnome-shell || true
 apt-get autoremove --purge -y || true
+
+# Prevent GNOME desktop bloat from ever sneaking back in during future APT upgrades
+cat > /etc/apt/preferences.d/99-obuntu-no-gnome <<'EOF'
+Package: ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 mutter
+Pin: release *
+Pin-Priority: -1
+EOF
 
 echo "[obuntu 2/6] Configuring GPG-signed Obuntu APT repo (quickshell only) + official Ubuntu universe..."
 mkdir -p /etc/apt/keyrings /etc/obuntu /var/lib/obuntu /var/log/obuntu /run/obuntu
