@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Generate a GPG-signed APT repository (Ubuntu 26.04 resolute) shipping ONLY quickshell
-# (all other software comes straight from official Ubuntu 26.04 LTS repos for Qualys & CE+)
+# Generate a multi-arch (amd64 + arm64) GPG-signed APT repository (Ubuntu 26.04 resolute)
+# shipping ONLY quickshell (all other software comes straight from official Ubuntu 26.04 LTS repos)
 # plus a signed overlay tarball for instant upstream config updates.
 set -euo pipefail
 
@@ -11,7 +11,6 @@ KEY_DIR="${ROOT_DIR}/build/gpg"
 
 mkdir -p "${REPO_DIR}" "${KEY_DIR}"
 
-# Package latest pure-config overlay tarball for instant upstream sync
 tar -czf "${REPO_DIR}/obuntu-overlay.tar.gz" -C "${ROOT_DIR}" overlay
 
 if [[ -n "${OBUNTU_GPG_PRIVATE_KEY:-}" ]]; then
@@ -56,12 +55,17 @@ EOF
     gpg --batch --yes --default-key "security@obuntu.local" --detach-sign --armor -o /repo/obuntu-overlay.tar.gz.asc /repo/obuntu-overlay.tar.gz
 
     rm -rf /repo/pool /repo/dists
-    mkdir -p /repo/pool/main /repo/dists/resolute/main/binary-amd64
+    mkdir -p /repo/pool/main \
+      /repo/dists/resolute/main/binary-amd64 \
+      /repo/dists/resolute/main/binary-arm64
+
     cp -a /debs/quickshell_*.deb /repo/pool/main/
 
     cd /repo
-    apt-ftparchive packages pool/main > dists/resolute/main/binary-amd64/Packages
+    apt-ftparchive --arch amd64 packages pool/main > dists/resolute/main/binary-amd64/Packages
     gzip -9kf dists/resolute/main/binary-amd64/Packages
+    apt-ftparchive --arch arm64 packages pool/main > dists/resolute/main/binary-arm64/Packages
+    gzip -9kf dists/resolute/main/binary-arm64/Packages
 
     cat > /tmp/aptftp.conf <<EOF
 APT::FTPArchive::Release {
@@ -69,9 +73,9 @@ APT::FTPArchive::Release {
   Label "Obuntu";
   Suite "resolute";
   Codename "resolute";
-  Architectures "amd64";
+  Architectures "amd64 arm64";
   Components "main";
-  Description "Obuntu Signed Upstream APT Repository (Quickshell for Official Ubuntu 26.04 LTS)";
+  Description "Obuntu Multi-Arch Signed Upstream APT Repository (Quickshell for Official Ubuntu 26.04 LTS)";
 };
 EOF
 
@@ -81,12 +85,12 @@ EOF
 
     cat > /repo/index.html <<HTML
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Obuntu Signed Upstream APT Repository (Ubuntu 26.04 LTS)</title>
+<html lang="en"><head><meta charset="utf-8"><title>Obuntu Multi-Arch Signed APT Repository (Ubuntu 26.04 LTS)</title>
 <style>body{font-family:system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem;background:#0f172a;color:#f1f5f9}
 code,pre{background:#1e293b;padding:.2rem .4rem;border-radius:6px;color:#38bdf8}pre{padding:1rem;overflow-x:auto}a{color:#22c55e}</style>
 </head><body>
-<h1>Obuntu — Official Ubuntu 26.04 LTS + Omarchy Overlay</h1>
-<p>100% genuine official Ubuntu 26.04 LTS (<code>resolute</code>) packages for Qualys Cloud Agent &amp; Cyber Essentials Plus compliance. This signed repository provides upstream <code>quickshell</code> builds and the GPG-signed Obuntu config overlay.</p>
+<h1>Obuntu — Official Ubuntu 26.04 LTS + Omarchy Overlay (amd64 &amp; arm64)</h1>
+<p>100% genuine official Ubuntu 26.04 LTS (<code>resolute</code>) packages for Intel/AMD 64-bit (<code>amd64</code>) and ARM 64-bit (<code>arm64</code>). Provides upstream signed <code>quickshell</code> builds and the GPG-signed Obuntu overlay.</p>
 <pre>git clone https://github.com/Jordan-Hall/obuntu.git
 cd obuntu
 sudo ./scripts/install-obuntu-overlay.sh</pre>
@@ -94,6 +98,6 @@ sudo ./scripts/install-obuntu-overlay.sh</pre>
 </body></html>
 HTML
 
-    echo "[apt-repo] Signed minimal APT repository (quickshell + signed overlay) generated in /repo"
+    echo "[apt-repo] Multi-arch (amd64 + arm64) signed APT repository generated in /repo"
     ls -la /repo/pool/main/ /repo/dists/resolute/
   '

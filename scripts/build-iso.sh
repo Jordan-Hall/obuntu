@@ -1,38 +1,58 @@
 #!/usr/bin/env bash
-# Builds the slim (~2.9 GB, zero-GNOME, smaller than Pop!_OS!) bootable Obuntu ISO
-# from official ubuntu-26.04.1-live-server-amd64.iso while preserving Canonical's
-# UEFI Secure Boot shim, BIOS El Torito, signed Ubuntu kernel & untouched /etc/os-release.
+# Builds a slim (<2 GiB, single-file, zero-GNOME) bootable Obuntu ISO for
+# either Intel/AMD 64-bit (amd64) or ARM 64-bit (arm64) from official Ubuntu 26.04.1 LTS.
+# Usage: ./scripts/build-iso.sh [amd64|arm64]
 set -euo pipefail
 
+ARCH="${1:-amd64}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-UBUNTU_ISO_NAME="ubuntu-26.04.1-live-server-amd64.iso"
-UBUNTU_ISO_SHA256="cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
-UBUNTU_ISO_URL="https://releases.ubuntu.com/26.04/${UBUNTU_ISO_NAME}"
+
+case "${ARCH}" in
+  amd64)
+    UBUNTU_ISO_NAME="ubuntu-26.04.1-live-server-amd64.iso"
+    UBUNTU_ISO_SHA256="cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
+    UBUNTU_ISO_URL="https://releases.ubuntu.com/26.04/${UBUNTU_ISO_NAME}"
+    VOLID="OBUNTU_26_04_1_AMD64"
+    ;;
+  arm64)
+    UBUNTU_ISO_NAME="ubuntu-26.04.1-live-server-arm64.iso"
+    UBUNTU_ISO_SHA256="af78753c94b924c85c4964c670692a853f7c80299a4064e317edad95462e3168"
+    UBUNTU_ISO_URL="https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/${UBUNTU_ISO_NAME}"
+    VOLID="OBUNTU_26_04_1_ARM64"
+    ;;
+  *)
+    echo "Unsupported architecture: ${ARCH} (expected amd64 or arm64)" >&2
+    exit 1
+    ;;
+esac
 
 CACHE_DIR="${ROOT_DIR}/build/cache"
 REPO_DIR="${ROOT_DIR}/build/apt-repo"
 DIST_DIR="${ROOT_DIR}/dist"
-OUT_ISO="${DIST_DIR}/obuntu-26.04.1-amd64.iso"
+OUT_ISO="${DIST_DIR}/obuntu-26.04.1-${ARCH}.iso"
 
 mkdir -p "${CACHE_DIR}" "${DIST_DIR}"
 
 if [[ ! -f "${CACHE_DIR}/${UBUNTU_ISO_NAME}" ]]; then
-  echo "[obuntu] Downloading official slim ${UBUNTU_ISO_NAME} (~2.9 GB)..."
+  echo "[obuntu:${ARCH}] Downloading official ${UBUNTU_ISO_NAME}..."
   curl -fSL --retry 3 -C - -o "${CACHE_DIR}/${UBUNTU_ISO_NAME}" "${UBUNTU_ISO_URL}"
 fi
 
-echo "[obuntu] Verifying official Ubuntu 26.04.1 LTS ISO SHA256..."
+echo "[obuntu:${ARCH}] Verifying official Ubuntu 26.04.1 LTS ISO SHA256..."
 echo "${UBUNTU_ISO_SHA256}  ${CACHE_DIR}/${UBUNTU_ISO_NAME}" | sha256sum -c -
 
 if [[ ! -f "${REPO_DIR}/dists/resolute/InRelease" ]]; then
-  echo "[obuntu] Signed APT repository missing; building minimal repo..."
+  echo "[obuntu:${ARCH}] Signed APT repository missing; building multi-arch repo..."
   "${ROOT_DIR}/scripts/build-apt-repo.sh"
 fi
 
-echo "[obuntu] Repacking slim zero-GNOME Ubuntu 26.04.1 ISO with Secure Boot + Obuntu overlay & quickshell repo..."
-rm -f "${OUT_ISO}" "${OUT_ISO}.sha256" "${DIST_DIR}/obuntu-26.04.1-desktop-amd64.iso"*
+echo "[obuntu:${ARCH}] Repacking slim <2 GiB zero-GNOME Ubuntu 26.04.1 (${ARCH}) ISO with Secure Boot..."
+rm -f "${OUT_ISO}" "${OUT_ISO}.sha256"
 
 docker run --rm \
+  -e "UBUNTU_ISO_NAME=${UBUNTU_ISO_NAME}" \
+  -e "OUT_NAME=obuntu-26.04.1-${ARCH}.iso" \
+  -e "VOLID=${VOLID}" \
   -v "${CACHE_DIR}:/cache:ro" \
   -v "${REPO_DIR}:/obuntu-repo:ro" \
   -v "${ROOT_DIR}/overlay:/obuntu-overlay:ro" \
@@ -45,16 +65,15 @@ docker run --rm \
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends xorriso >/dev/null
 
-    # Strip 930 MiB of unused offline nvidia-*-server drivers (/pool/restricted) so the
-    # complete bootable ISO fits cleanly under 2.0 GiB (~1.9 GB — single direct download
-    # on GitHub Releases, half the size of Pop!_OS!). Official GPU drivers (NVIDIA/AMD/Intel)
-    # are auto-installed online via ubuntu-drivers during installation.
+    # Strip unused offline /pool/restricted (headless nvidia-*-server drivers, ~930 MiB)
+    # and large server-only /pool/main extras (llvm/zfs/openvswitch) so BOTH amd64 and arm64
+    # bootable ISOs stay cleanly under 2.0 GiB (single direct-download file on GitHub Releases!).
     xorriso \
-      -indev "/cache/ubuntu-26.04.1-live-server-amd64.iso" \
-      -outdev "/dist/obuntu-26.04.1-amd64.iso" \
-      -volid "OBUNTU_26_04_1" \
+      -indev "/cache/${UBUNTU_ISO_NAME}" \
+      -outdev "/dist/${OUT_NAME}" \
+      -volid "${VOLID}" \
       -boot_image any replay \
-      -rm_r /pool/restricted -- \
+      -rm_r /pool/restricted /pool/main/z/zfs-linux /pool/main/o/openvswitch /pool/main/s/s390-tools -- \
       -update "/iso-src/grub/grub.cfg" "/boot/grub/grub.cfg" \
       -map "/iso-src/autoinstall" "/autoinstall" \
       -map "/obuntu-overlay" "/obuntu-overlay" \
@@ -63,6 +82,6 @@ docker run --rm \
       -commit
   '
 
-(cd "${DIST_DIR}" && sha256sum "obuntu-26.04.1-amd64.iso" > "obuntu-26.04.1-amd64.iso.sha256")
+(cd "${DIST_DIR}" && sha256sum "obuntu-26.04.1-${ARCH}.iso" > "obuntu-26.04.1-${ARCH}.iso.sha256")
 ls -lh --si "${OUT_ISO}" "${OUT_ISO}.sha256"
 cat "${OUT_ISO}.sha256"

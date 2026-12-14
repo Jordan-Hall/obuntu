@@ -1,4 +1,4 @@
-name: Upstream Instant-Update Signed APT & Pages Pipeline
+name: Upstream Instant-Update Multi-Arch Signed APT & Pages Pipeline
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [master]
   schedule:
-    # Daily upstream Quickshell & Ubuntu 26.04 security rebuild for Cyber Essentials Plus 14-day SLA
+    # Daily upstream Quickshell (amd64 + arm64) & Ubuntu 26.04 security rebuild for CE+ 14-day SLA
     - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
@@ -25,11 +25,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-verify-publish:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build-quickshell:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,36 +47,50 @@ jobs:
             TAG="$(curl -fsSL https://api.github.com/repos/quickshell-mirror/quickshell/tags | jq -r '.[0].name' || echo v0.3.2)"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved upstream Quickshell tag: ${TAG}"
 
-      - name: Build Quickshell .deb against latest official Ubuntu 26.04 LTS Qt6 ABI
+      - name: Build Quickshell .deb natively (${{ matrix.arch }}) against official Ubuntu 26.04 LTS
         env:
           QUICKSHELL_VERSION: ${{ steps.qs.outputs.tag }}
         run: ./scripts/build-quickshell-deb.sh
 
-      - name: Generate minimal GPG-signed APT repository (quickshell + signed overlay)
+      - name: Upload built quickshell (${{ matrix.arch }}) .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickshell-deb-${{ matrix.arch }}
+          path: build/debs/quickshell_*.deb
+
+  verify-and-publish:
+    needs: build-quickshell
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download amd64 & arm64 quickshell .debs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: quickshell-deb-*
+          path: build/debs
+          merge-multiple: true
+
+      - name: Generate multi-arch (amd64 + arm64) GPG-signed APT repository
         env:
           OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
         run: ./scripts/build-apt-repo.sh
 
-      - name: Verify clean installation on genuine ubuntu:26.04 + Qualys & CE+ checks
+      - name: Verify clean pure-Ubuntu installation on official ubuntu:26.04
         run: ./tests/verify-packages.sh
 
-      - name: Upload signed APT repository artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: obuntu-signed-apt-repo
-          path: build/apt-repo/
+      - name: Ensure world-readable permissions for GitHub Pages
+        run: sudo chmod -R a+rX build/apt-repo
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         uses: actions/configure-pages@v5
 
-      - name: Ensure world-readable permissions for GitHub Pages artifact
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        run: sudo chmod -R a+rX build/apt-repo
-
-      - name: Upload signed APT repository to Pages
+      - name: Upload multi-arch signed APT repository to Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v4
         with:

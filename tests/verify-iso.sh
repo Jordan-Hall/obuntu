@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
-# Verify the slim zero-GNOME bootable Obuntu Ubuntu 26.04.1 LTS ISO image
+# Verify a slim <2 GiB zero-GNOME bootable Obuntu Ubuntu 26.04.1 LTS ISO (amd64 or arm64)
 set -euo pipefail
 
+ARCH="${1:-amd64}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${ROOT_DIR}/dist"
-ISO="${DIST_DIR}/obuntu-26.04.1-amd64.iso"
+ISO="${DIST_DIR}/obuntu-26.04.1-${ARCH}.iso"
 
-echo "[iso-test] Verifying SHA256 checksum..."
-(cd "${DIST_DIR}" && sha256sum -c "obuntu-26.04.1-amd64.iso.sha256")
+echo "[iso-test:${ARCH}] Verifying SHA256 checksum..."
+(cd "${DIST_DIR}" && sha256sum -c "obuntu-26.04.1-${ARCH}.iso.sha256")
 
-echo "[iso-test] Verifying UEFI Secure Boot, BIOS El Torito, GRUB, autoinstall, overlay & signed APT repo..."
-docker run --rm -v "${DIST_DIR}:/dist:ro" ubuntu:26.04 bash -lc '
+BYTES="$(stat -c%s "${ISO}")"
+echo "[iso-test:${ARCH}] ISO size: ${BYTES} bytes (GitHub single-file cap: 2147483648 bytes)"
+if [[ "${BYTES}" -ge 2147483648 ]]; then
+  echo "[FAIL] ISO exceeds 2 GiB single-file GitHub Releases cap!" >&2
+  exit 1
+fi
+
+echo "[iso-test:${ARCH}] Verifying UEFI Secure Boot, GRUB, autoinstall, overlay & signed APT repo..."
+docker run --rm -e "ARCH=${ARCH}" -v "${DIST_DIR}:/dist:ro" ubuntu:26.04 bash -lc '
   set -euo pipefail
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends xorriso >/dev/null
 
   echo "--- El Torito / UEFI Boot Record ---"
-  xorriso -indev /dist/obuntu-26.04.1-amd64.iso -report_el_torito plain 2>&1 | grep -E "El Torito|EFI|MBR|GPT|eltorito"
+  xorriso -indev "/dist/obuntu-26.04.1-${ARCH}.iso" -report_el_torito plain 2>&1 | grep -E "El Torito|EFI|MBR|GPT|eltorito"
 
   echo "--- Required ISO Paths ---"
   for p in \
@@ -29,12 +37,12 @@ docker run --rm -v "${DIST_DIR}:/dist:ro" ubuntu:26.04 bash -lc '
     /obuntu-overlay/usr/local/bin/obuntu-menu \
     /obuntu-repo/dists/resolute/InRelease \
     /obuntu-repo/obuntu-archive-keyring.gpg; do
-    xorriso -indev /dist/obuntu-26.04.1-amd64.iso -ls "$p" >/dev/null 2>&1 \
+    xorriso -indev "/dist/obuntu-26.04.1-${ARCH}.iso" -ls "$p" >/dev/null 2>&1 \
       && echo "  [PASS] $p" \
       || { echo "  [FAIL] Missing $p" >&2; exit 1; }
   done
 
-  echo "--- Embedded Signed APT Repo (quickshell ONLY — zero custom distro bloat) ---"
-  xorriso -indev /dist/obuntu-26.04.1-amd64.iso -ls /obuntu-repo/pool/main/ 2>/dev/null
-  echo "=== SLIM ZERO-GNOME ISO VERIFICATION PASSED ==="
+  echo "--- Embedded Signed APT Repo (quickshell ONLY) ---"
+  xorriso -indev "/dist/obuntu-26.04.1-${ARCH}.iso" -ls /obuntu-repo/pool/main/ 2>/dev/null
+  echo "=== SLIM SINGLE-FILE ZERO-GNOME ISO (${ARCH}) VERIFICATION PASSED ==="
 '

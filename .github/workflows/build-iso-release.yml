@@ -1,11 +1,11 @@
-name: Auto-Build & Publish Obuntu Slim ISO GitHub Release
+name: Auto-Build & Publish Multi-Arch Obuntu Single-File ISOs (amd64 + arm64)
 
 on:
   push:
     branches: [master]
     tags: ['v*']
   schedule:
-    # Weekly automatic ISO rebuild picking up latest upstream Quickshell & Ubuntu 26.04 updates
+    # Weekly automatic ISO rebuild (Intel/AMD 64-bit + ARM 64-bit)
     - cron: '0 4 * * 1'
   workflow_dispatch:
     inputs:
@@ -22,56 +22,93 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-release-iso:
-    runs-on: ubuntu-latest
+  build-quickshell:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      qs_tag: ${{ steps.qs.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Free disk space on GitHub runner for slim ISO build
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
-          df -h
 
       - name: Resolve latest upstream Quickshell tag
         id: qs
         run: |
           TAG="$(curl -fsSL https://api.github.com/repos/quickshell-mirror/quickshell/tags | jq -r '.[0].name' || echo v0.3.2)"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved Quickshell tag: ${TAG}"
 
-      - name: Build Quickshell .deb & minimal GPG-signed APT repository
+      - name: Build Quickshell .deb natively (${{ matrix.arch }})
         env:
           QUICKSHELL_VERSION: ${{ steps.qs.outputs.tag }}
-          OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
+        run: ./scripts/build-quickshell-deb.sh
+
+      - name: Upload built quickshell (${{ matrix.arch }}) .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-quickshell-${{ matrix.arch }}
+          path: build/debs/quickshell_*.deb
+
+  build-and-release-isos:
+    needs: build-quickshell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space on GitHub runner for dual-arch ISO build
         run: |
-          ./scripts/build-quickshell-deb.sh
-          ./scripts/build-apt-repo.sh
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Download amd64 & arm64 quickshell .debs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-quickshell-*
+          path: build/debs
+          merge-multiple: true
+
+      - name: Generate multi-arch (amd64 + arm64) GPG-signed APT repository
+        env:
+          OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
+        run: ./scripts/build-apt-repo.sh
 
       - name: Verify pure-Ubuntu installation on clean ubuntu:26.04
         run: ./tests/verify-packages.sh
 
-      - name: Build single-file <2 GiB zero-GNOME Obuntu ISO
-        run: ./scripts/build-iso.sh
-
-      - name: Verify ISO UEFI Secure Boot, BIOS El Torito, autoinstall & size (< 2 GiB)
+      - name: Build & verify Intel/AMD 64-bit ISO (obuntu-26.04.1-amd64.iso, < 2 GiB)
         run: |
-          ./tests/verify-iso.sh
-          BYTES="$(stat -c%s dist/obuntu-26.04.1-amd64.iso)"
-          echo "ISO size: ${BYTES} bytes"
-          test "${BYTES}" -lt 2147483648
+          ./scripts/build-iso.sh amd64
+          ./tests/verify-iso.sh amd64
+          rm -f build/cache/ubuntu-26.04.1-live-server-amd64.iso
 
-      - name: Prepare single-file GitHub Release assets & SHA256SUMS
+      - name: Build & verify ARM 64-bit ISO (obuntu-26.04.1-arm64.iso, < 2 GiB)
+        run: |
+          ./scripts/build-iso.sh arm64
+          ./tests/verify-iso.sh arm64
+          rm -f build/cache/ubuntu-26.04.1-live-server-arm64.iso
+
+      - name: Prepare single-file multi-arch Release assets & SHA256SUMS
         id: prep
         run: |
           rm -rf build/release && mkdir -p build/release
-          cp dist/obuntu-26.04.1-amd64.iso build/release/
+          cp dist/obuntu-26.04.1-amd64.iso dist/obuntu-26.04.1-arm64.iso build/release/
           cp build/apt-repo/obuntu-archive-keyring.gpg build/apt-repo/obuntu-overlay.tar.gz build/apt-repo/obuntu-overlay.tar.gz.asc build/release/
-          (cd build/release && sha256sum obuntu-26.04.1-amd64.iso obuntu-archive-keyring.gpg obuntu-overlay.tar.gz > SHA256SUMS)
+          (cd build/release && sha256sum obuntu-26.04.1-amd64.iso obuntu-26.04.1-arm64.iso obuntu-archive-keyring.gpg obuntu-overlay.tar.gz > SHA256SUMS)
 
-          ISO_SHA="$(awk '/obuntu-26\.04\.1-amd64\.iso$/{print $1}' build/release/SHA256SUMS)"
-          ISO_SIZE="$(ls -lh --si dist/obuntu-26.04.1-amd64.iso | awk '{print $5}')"
-          echo "iso_sha=${ISO_SHA}" >> "$GITHUB_OUTPUT"
-          echo "iso_size=${ISO_SIZE}" >> "$GITHUB_OUTPUT"
+          AMD64_SHA="$(awk '/obuntu-26\.04\.1-amd64\.iso$/{print $1}' build/release/SHA256SUMS)"
+          ARM64_SHA="$(awk '/obuntu-26\.04\.1-arm64\.iso$/{print $1}' build/release/SHA256SUMS)"
+          AMD64_SIZE="$(ls -lh --si dist/obuntu-26.04.1-amd64.iso | awk '{print $5}')"
+          ARM64_SIZE="$(ls -lh --si dist/obuntu-26.04.1-arm64.iso | awk '{print $5}')"
+
+          echo "amd64_sha=${AMD64_SHA}" >> "$GITHUB_OUTPUT"
+          echo "arm64_sha=${ARM64_SHA}" >> "$GITHUB_OUTPUT"
+          echo "amd64_size=${AMD64_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "arm64_size=${ARM64_SIZE}" >> "$GITHUB_OUTPUT"
 
           if [[ -n "${{ github.event.inputs.release_tag }}" ]]; then
             REL_TAG="${{ github.event.inputs.release_tag }}"
@@ -84,42 +121,45 @@ jobs:
           ls -lh --si build/release/
           cat build/release/SHA256SUMS
 
-      - name: Auto-publish / update GitHub Release with single direct-download ISO
+      - name: Auto-publish / update GitHub Release with real amd64 & arm64 ISOs
         env:
           GH_TOKEN: ${{ github.token }}
           REL_TAG: ${{ steps.prep.outputs.tag }}
-          ISO_SHA: ${{ steps.prep.outputs.iso_sha }}
-          ISO_SIZE: ${{ steps.prep.outputs.iso_size }}
-          QS_TAG: ${{ steps.qs.outputs.tag }}
+          AMD64_SHA: ${{ steps.prep.outputs.amd64_sha }}
+          ARM64_SHA: ${{ steps.prep.outputs.arm64_sha }}
+          AMD64_SIZE: ${{ steps.prep.outputs.amd64_size }}
+          ARM64_SIZE: ${{ steps.prep.outputs.arm64_size }}
+          QS_TAG: ${{ needs.build-quickshell.outputs.qs_tag }}
         run: |
           python3 - <<'PY'
           import datetime, os, pathlib
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-          notes = f"""# Obuntu ({os.environ['REL_TAG']}) — Official Ubuntu 26.04.1 LTS (Slim {os.environ['ISO_SIZE']} Zero-GNOME Single ISO)
+          notes = f"""# Obuntu ({os.environ['REL_TAG']}) — Official Ubuntu 26.04.1 LTS (Slim Zero-GNOME Single ISOs — Intel/AMD 64-bit & ARM 64-bit)
 
-          - **Direct Single-File ISO ({os.environ['ISO_SIZE']})** — half the size of Pop!_OS (3.8 GB), zero splitting, drop straight onto Ventoy or flash to USB!
           - **Built:** {now} from `{os.environ['GITHUB_SHA']}` (Quickshell `{os.environ['QS_TAG']}`)
+          - **Zero Splitting — Real Direct-Download ISOs:**
+            - **Intel & AMD 64-bit (`amd64` / x86_64):** `obuntu-26.04.1-amd64.iso` (**{os.environ['AMD64_SIZE']}**) — SHA256 `{os.environ['AMD64_SHA']}`
+            - **ARM 64-bit (`arm64` / aarch64):** `obuntu-26.04.1-arm64.iso` (**{os.environ['ARM64_SIZE']}**) — SHA256 `{os.environ['ARM64_SHA']}`
           - **Zero GNOME Anywhere** — not in the ISO and permanently APT-pinned out (`/etc/apt/preferences.d/99-obuntu-no-gnome`).
           - **100% Pure Official Ubuntu 26.04.1 LTS Packages & Identity** — untouched `/etc/os-release`, official Canonical signed kernel & UEFI Secure Boot, zero custom `obuntu-*` packages in `dpkg` (only `quickshell`) for full **Qualys Cloud Agent** & **Cyber Essentials Plus v3.3.1** support.
-          - **Auto Desktop Drivers:** Automatically installs `linux-firmware`, `ubuntu-drivers install` (NVIDIA/AMD/Intel), Vulkan/VA-API, NetworkManager Wi-Fi/VPN, PipeWire, and Bluetooth.
-          - **Instant Upstream APT Updates:** https://jordan-hall.github.io/obuntu/
+          - **Instant Multi-Arch Upstream APT Updates (`amd64` & `arm64`):** https://jordan-hall.github.io/obuntu/
 
           ## Verify & Flash
           ```bash
-          sha256sum -c SHA256SUMS
+          sha256sum -c --ignore-missing SHA256SUMS
           ```
-          Expected ISO SHA256: `{os.environ['ISO_SHA']}`
           """
           pathlib.Path("/tmp/release-notes.md").write_text("\n".join(ln.lstrip() for ln in notes.splitlines()) + "\n")
           PY
 
           if gh release view "${REL_TAG}" >/dev/null 2>&1; then
             gh release edit "${REL_TAG}" \
-              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (Slim ${ISO_SIZE} Zero-GNOME ISO)" \
+              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (amd64 ${AMD64_SIZE} & arm64 ${ARM64_SIZE} Zero-GNOME ISOs)" \
               --notes-file /tmp/release-notes.md \
               --latest
             gh release upload "${REL_TAG}" --clobber \
               build/release/obuntu-26.04.1-amd64.iso \
+              build/release/obuntu-26.04.1-arm64.iso \
               build/release/SHA256SUMS \
               build/release/obuntu-archive-keyring.gpg \
               build/release/obuntu-overlay.tar.gz \
@@ -127,10 +167,11 @@ jobs:
           else
             gh release create "${REL_TAG}" \
               --target "${GITHUB_SHA}" \
-              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (Slim ${ISO_SIZE} Zero-GNOME ISO)" \
+              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (amd64 ${AMD64_SIZE} & arm64 ${ARM64_SIZE} Zero-GNOME ISOs)" \
               --notes-file /tmp/release-notes.md \
               --latest \
               build/release/obuntu-26.04.1-amd64.iso \
+              build/release/obuntu-26.04.1-arm64.iso \
               build/release/SHA256SUMS \
               build/release/obuntu-archive-keyring.gpg \
               build/release/obuntu-overlay.tar.gz \

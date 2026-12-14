@@ -15,8 +15,15 @@
 
 ## Usage
 
-### 1. Slim Single-File Zero-GNOME Bootable ISO (`dist/obuntu-26.04.1-amd64.iso`, ~1.9 GB — half the size of Pop!_OS!)
-Built from official minimal Ubuntu 26.04.1 LTS Live with zero GNOME and zero duplicate offline `nvidia-*-server` blobs — fits cleanly as **one single direct-download `.iso` file** on GitHub Releases! Features a clean Omarchy-style TUI installer (interactive Wi-Fi/Network, LUKS2 FDE & user setup) and automatic official Ubuntu GPU/hardware driver detection via `ubuntu-drivers install` + `linux-firmware` + NetworkManager + PipeWire.
+### 1. Slim Single-File Zero-GNOME Bootable ISOs (~1.9 GB — half the size of Pop!_OS!)
+Real single-file direct-download ISOs published automatically on [GitHub Releases](https://github.com/Jordan-Hall/obuntu/releases) (zero splitting!):
+
+| Architecture | ISO File | CPUs Supported |
+|---|---|---|
+| **Intel & AMD 64-bit** | `obuntu-26.04.1-amd64.iso` (~1.9 GB) | All Intel & AMD 64-bit (`x86_64` — unified architecture, zero bloat) |
+| **ARM 64-bit** | `obuntu-26.04.1-arm64.iso` (~1.9 GB) | ARM64 / Apple Silicon VMs / Snapdragon / Ampere / Raspberry Pi UEFI |
+
+Built from official minimal Ubuntu 26.04.1 LTS Live with zero GNOME and zero duplicate offline `nvidia-*-server` blobs. Features a clean Omarchy-style TUI installer (interactive Wi-Fi/Network, LUKS2 FDE & user setup) and automatic official Ubuntu GPU/hardware driver detection via `ubuntu-drivers install` + `linux-firmware` + NetworkManager + PipeWire.
 
 Download from [GitHub Releases](https://github.com/Jordan-Hall/obuntu/releases) or build locally with `make all`, copy onto Ventoy or flash to USB, and boot under **UEFI Secure Boot** or BIOS:
 1. **Install Obuntu (Official Ubuntu 26.04.1 LTS — Slim Zero-GNOME + Omarchy + CE+)**
