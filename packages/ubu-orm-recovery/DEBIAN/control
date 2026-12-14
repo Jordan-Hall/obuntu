@@ -1,0 +1,10 @@
+Package: ubu-orm-recovery
+Version: 1.0.0-1~26.04
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, tar, gzip
+Description: Configuration snapshot, rollback & recovery manager for Ubu-Orm
+ Snapshots user desktop configs and allows instant rollback without reinstalling
+ Ubuntu 26.04 LTS.

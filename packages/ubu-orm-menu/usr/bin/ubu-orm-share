@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Omarchy Share Menu (Taildrop Send/Receive, QR Code Clipboard, Quick Local Share)
+set -euo pipefail
+source /usr/lib/ubu-orm/common.sh
+
+pick() {
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v fuzzel >/dev/null 2>&1; then
+    fuzzel --dmenu --prompt="Share ❯ " --width=56 --lines=10
+  else
+    fzf --prompt="Share > " --height=40% --reverse
+  fi
+}
+
+choice="$(printf '%s\n' \
+  "📤  Tailscale Send (Taildrop File)" \
+  "📥  Tailscale Receive (Taildrop -> ~/Downloads/Taildrop)" \
+  "📱  QR Code from Clipboard" \
+  "🌐  Tailscale Menu & Exit Nodes" \
+  | pick)" || exit 0
+
+case "$choice" in
+  *"Send"*)      exec ubu-orm-tailscale send ;;
+  *"Receive"*)   ubu_orm_term_run "Taildrop Receive" bash -lc "ubu-orm-tailscale receive; read -rp 'Press Enter...'" ;;
+  *"QR Code"*)   ubu_orm_term_run "Clipboard QR" bash -lc "wl-paste | qrencode -t ANSIUTF8; echo; read -rp 'Press Enter...'" ;;
+  *"Tailscale Menu"*) exec ubu-orm-tailscale menu ;;
+esac

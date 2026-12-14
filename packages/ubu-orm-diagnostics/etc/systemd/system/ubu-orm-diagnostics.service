@@ -1,0 +1,8 @@
+[Unit]
+Description=Ubu-Orm CE+, Qualys & System Diagnostics Telemetry Collector
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ubu-orm-diag --json
+StandardOutput=null

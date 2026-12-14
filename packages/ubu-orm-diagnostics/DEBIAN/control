@@ -1,0 +1,12 @@
+Package: ubu-orm-diagnostics
+Version: 1.0.0-1~26.04
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, python3, curl, jq, pciutils, usbutils
+Description: AI-assisted diagnostics, Cyber Essentials Plus v3.3.1 & Qualys auditor
+ Collects deterministic CE+ compliance, Qualys Cloud Agent readiness, instant
+ security update SLA (14-day), Wayland/GPU/Hyprland/Quickshell/PipeWire health,
+ exports assessor audit evidence bundles, feeds live status into Quickshell,
+ and provides PII-redacted AI root-cause triage (local Ollama or approved API).

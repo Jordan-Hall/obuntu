@@ -1,0 +1,11 @@
+Package: ubu-orm-ai
+Version: 1.0.0-1~26.04
+Section: devel
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, curl, jq, python3
+Description: AI developer integration, local LLM & CE+ data boundary policy
+ Manages local Ollama inference, GPU VRAM/utilisation monitoring, active AI
+ coding agents (Claude Code, Codex CLI), and enterprise AI data-boundary
+ policy (/etc/ubu-orm/ai-policy.toml) with PII redaction enabled by default.

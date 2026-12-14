@@ -1,0 +1,50 @@
+#cloud-config
+autoinstall:
+  version: 1
+  source:
+    id: ubuntu-desktop-minimal
+    search_drivers: true
+  locale: en_GB.UTF-8
+  keyboard:
+    layout: gb
+  interactive-sections:
+    - network
+    - storage
+    - identity
+  updates: security
+  drivers:
+    install: true
+  codecs:
+    install: true
+  apt:
+    fallback: continue-anyway
+    geoip: true
+  late-commands:
+    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get purge -y ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 gnome-control-center gnome-terminal gnome-text-editor nautilus yelp gnome-initial-setup || true
+    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y || true
+    - mkdir -p /target/var/lib/ubu-orm/local-repo /target/etc/apt/keyrings /target/etc/ubu-orm
+    - cp -a /cdrom/ubu-orm-repo/. /target/var/lib/ubu-orm/local-repo/
+    - cp /target/var/lib/ubu-orm/local-repo/ubu-orm-archive-keyring.gpg /target/etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+    - chmod 0644 /target/etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+    - |
+      cat > /target/etc/apt/sources.list.d/ubu-orm.sources <<'EOF'
+      Types: deb
+      URIs: file:/var/lib/ubu-orm/local-repo
+      Suites: resolute
+      Components: main
+      Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+      EOF
+    - |
+      cat > /target/etc/apt/sources.list.d/ubu-orm-upstream.sources <<'EOF'
+      Types: deb
+      URIs: https://jordan-hall.github.io/ubu-orm
+      Suites: resolute
+      Components: main
+      Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+      EOF
+    - echo "developer" > /target/etc/ubu-orm/profile
+    - curtin in-target --target=/target -- add-apt-repository -y universe || true
+    - curtin in-target --target=/target -- apt-get update
+    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get install -y ubu-orm-developer
+    - rm -f /target/etc/sudoers.d/90-cloud-init-users
+    - curtin in-target --target=/target -- systemctl enable NetworkManager greetd ubu-orm-instant-update.timer ubu-orm-diagnostics.timer || true

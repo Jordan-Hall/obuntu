@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Apply UFW default-deny inbound / allow outbound (Qualys Cloud Agent 443 works out-of-box)
+if command -v ufw >/dev/null 2>&1; then
+  ufw default deny incoming >/dev/null 2>&1 || true
+  ufw default allow outgoing >/dev/null 2>&1 || true
+  ufw --force enable >/dev/null 2>&1 || true
+fi
+
+# Apply kernel sysctl hardening if not in restricted container
+sysctl --system >/dev/null 2>&1 || true
+
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl enable --now ufw apparmor auditd fail2ban 2>/dev/null || true
+fi

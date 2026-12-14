@@ -1,0 +1,50 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 32,
+  "margin-top": 4,
+  "margin-left": 8,
+  "margin-right": 8,
+  "modules-left": ["custom/menu", "hyprland/workspaces", "custom/quick"],
+  "modules-center": ["clock", "custom/ceplus"],
+  "modules-right": ["custom/aidiag", "pulseaudio", "network", "battery", "custom/power"],
+  "custom/menu": {
+    "format": "◈ Ubu-Orm",
+    "on-click": "ubu-orm-menu"
+  },
+  "custom/quick": {
+    "format": "⚡ Quick",
+    "on-click": "ubu-orm-quick-actions"
+  },
+  "custom/ceplus": {
+    "exec": "ubu-orm-diag --bar",
+    "interval": 60,
+    "on-click": "ubu-orm-security"
+  },
+  "custom/aidiag": {
+    "format": "✦ AI Diag",
+    "on-click": "ubu-orm-diag --interactive"
+  },
+  "clock": {
+    "format": "{:%a %d %b  %H:%M}"
+  },
+  "pulseaudio": {
+    "format": "🔊 {volume}%",
+    "format-muted": "🔇 Muted",
+    "on-click": "ubu-orm-setup audio"
+  },
+  "network": {
+    "format-wifi": "🌐 {essid}",
+    "format-ethernet": "🌐 Wired",
+    "format-disconnected": "🌐 Offline",
+    "on-click": "ubu-orm-setup network"
+  },
+  "battery": {
+    "format": "⚡ {capacity}%",
+    "on-click": "ubu-orm-setup power"
+  },
+  "custom/power": {
+    "format": "⏻",
+    "on-click": "ubu-orm-menu system"
+  }
+}

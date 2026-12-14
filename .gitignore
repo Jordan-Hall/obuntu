@@ -1,0 +1,5 @@
+build/
+dist/
+*.iso
+*.deb
+*.sha256

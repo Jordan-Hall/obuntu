@@ -1,0 +1,12 @@
+[colors]
+bg = "#282a36"
+surface = "#44475a"
+fg = "#f8f8f2"
+muted = "#6272a4"
+accent = "#bd93f9"
+accent2 = "#ff79c6"
+border = "#6272a4"
+red = "#ff5555"
+green = "#50fa7b"
+yellow = "#f1fa8c"
+cyan = "#8be9fd"

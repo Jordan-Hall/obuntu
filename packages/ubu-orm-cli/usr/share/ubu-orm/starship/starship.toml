@@ -1,0 +1,18 @@
+format = "$directory$git_branch$git_status$rust$python$nodejs$golang$dotnet$cmd_duration$character"
+add_newline = false
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+
+[directory]
+truncation_length = 3
+style = "bold cyan"
+
+[git_branch]
+symbol = " "
+style = "bold purple"
+
+[cmd_duration]
+min_time = 2000
+style = "yellow"

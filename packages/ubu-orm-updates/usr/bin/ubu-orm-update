@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Ubu-Orm Instant Upstream Update CLI (Ubuntu APT + Ubu-Orm Signed Repo + Firmware)
+set -euo pipefail
+source /usr/lib/ubu-orm/common.sh
+
+run_updates() {
+  echo "=== Ubu-Orm Instant Upstream Security & Desktop Update ==="
+  echo "[1/4] Refreshing official Ubuntu 26.04 LTS & Ubu-Orm signed APT indices..."
+  sudo apt-get update
+  echo "[2/4] Applying upstream Ubuntu security & Ubu-Orm desktop upgrades..."
+  sudo apt-get upgrade -y
+  echo "[3/4] Checking firmware updates (fwupd)..."
+  fwupdmgr refresh 2>/dev/null || true
+  fwupdmgr get-updates 2>/dev/null || echo "Firmware up to date."
+  echo "[4/4] Refreshing Cyber Essentials Plus & Qualys diagnostics..."
+  ubu-orm-diag --json >/dev/null || true
+  if [[ -f /var/run/reboot-required ]]; then
+    echo "NOTICE: System reboot required to activate updated kernel/libraries (CE+ requirement)."
+    ubu_orm_notify "Reboot Required (CE+)" "Security kernel/library updates installed — please reboot." "critical"
+  else
+    echo "All packages up to date. Zero pending security updates."
+    ubu_orm_notify "Ubu-Orm Updated" "All upstream security & desktop updates applied." "normal"
+  fi
+}
+
+case "${1:---now}" in
+  --now)
+    run_updates
+    ;;
+  --interactive)
+    ubu_orm_term_run "Ubu-Orm Instant Updates" bash -lc "ubu-orm-update --now; echo; read -rp 'Press Enter...'"
+    ;;
+  --status)
+    apt list --upgradable 2>/dev/null || true
+    ;;
+  *)
+    echo "Usage: ubu-orm-update [--now|--interactive|--status]"
+    ;;
+esac

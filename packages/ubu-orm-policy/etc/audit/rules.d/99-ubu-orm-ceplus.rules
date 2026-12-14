@@ -1,0 +1,10 @@
+# Ubu-Orm Cyber Essentials Plus Auditd Baseline Rules
+-w /etc/sudoers -p wa -k sudoers_changes
+-w /etc/sudoers.d/ -p wa -k sudoers_changes
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/os-release -p wa -k os_identity
+-w /etc/ubu-orm/ -p wa -k ubu_orm_policy
+-w /etc/apt/sources.list -p wa -k apt_sources
+-w /etc/apt/sources.list.d/ -p wa -k apt_sources

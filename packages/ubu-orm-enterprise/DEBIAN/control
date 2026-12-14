@@ -1,0 +1,14 @@
+Package: ubu-orm-enterprise
+Version: 1.0.0-1~26.04
+Section: metapackages
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-developer, ubu-orm-policy
+Conflicts: ubuntu-desktop, gnome-shell, gdm3
+Description: Ubu-Orm Enterprise Profile (Cyber Essentials Plus + Qualys Ready + Omarchy)
+ Production enterprise workstation metapackage combining stripped-back official
+ Ubuntu 26.04 LTS (zero GNOME bloat, intact Ubuntu OS identity for Qualys
+ Cloud Agent), full Omarchy Quickshell/Hyprland UX, Quick Actions, Setup &
+ Security hubs, AI diagnostics & local dictation, instant upstream security
+ updates, and Cyber Essentials Plus v3.3.1 baseline hardening.

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# On-Screen Display helper for volume, mic, brightness, dictation, and CE+ alerts
+set -euo pipefail
+source /usr/lib/ubu-orm/common.sh
+
+kind="${1:-volume}"
+case "$kind" in
+  volume)
+    info="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo 'Volume: 0.50')"
+    pct="$(awk '{printf "%d%%", $2 * 100}' <<<"$info")"
+    [[ "$info" == *MUTED* ]] && pct="Muted"
+    ubu_orm_notify "Audio Output" "Volume: ${pct}" "low"
+    ;;
+  mic)
+    info="$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null || echo 'Volume: 0.50')"
+    state="Active"
+    [[ "$info" == *MUTED* ]] && state="Muted"
+    ubu_orm_notify "Microphone" "Status: ${state}" "low"
+    ;;
+  brightness)
+    pct="$(brightnessctl -m 2>/dev/null | cut -d, -f4 || echo 'N/A')"
+    ubu_orm_notify "Display Brightness" "${pct}" "low"
+    ;;
+  *)
+    ubu_orm_notify "Ubu-Orm" "$*" "low"
+    ;;
+esac

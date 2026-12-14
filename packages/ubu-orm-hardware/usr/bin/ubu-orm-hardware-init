@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Runs at Hyprland session startup for docking/peripheral sanity
+set -euo pipefail
+exit 0

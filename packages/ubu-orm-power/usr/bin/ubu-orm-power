@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-status}" in
+  status)
+    echo "Active Power Profile: $(powerprofilesctl get 2>/dev/null || echo 'unavailable')"
+    powerprofilesctl list 2>/dev/null || true
+    echo
+    upower -i "$(upower -e 2>/dev/null | grep BAT | head -n1)" 2>/dev/null | grep -E 'state|percentage|time to|capacity|energy-full' || echo "AC Desktop (no battery)"
+    ;;
+  set)
+    powerprofilesctl set "${2:?Profile required: power-saver|balanced|performance}"
+    echo "Power profile set to: $2"
+    ;;
+  *)
+    echo "Usage: ubu-orm-power {status|set <power-saver|balanced|performance>}"
+    ;;
+esac

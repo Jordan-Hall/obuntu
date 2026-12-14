@@ -1,0 +1,11 @@
+Package: ubu-orm-terminal
+Version: 1.0.0-1~26.04
+Section: x11
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, ubu-orm-fonts, foot
+Recommends: ghostty
+Description: Omarchy-style Foot & Ghostty terminal configuration for Ubu-Orm
+ Configures Foot (Omarchy default) and optional Ghostty with JetBrains Mono,
+ HiDPI scaling, live theme synchronisation, and smooth Wayland rendering.

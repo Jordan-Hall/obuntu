@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p /run/ubu-orm /var/lib/ubu-orm/evidence
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl enable --now ubu-orm-diagnostics.timer 2>/dev/null || true
+fi

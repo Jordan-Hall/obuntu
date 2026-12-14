@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Ubuntu-native signed-repo installer backing Omarchy's "Install..." submenus
+# Respects Enterprise CE+ policy while supporting Tailscale, 1Password, VS Code,
+# Chrome, Brave, Ollama, Whisper, Claude Code, Codex CLI, Rust, .NET, Mise, etc.
+set -euo pipefail
+source /usr/lib/ubu-orm/common.sh
+
+item="${1:?Item required}"
+
+install_action() {
+  case "$item" in
+    ollama)
+      echo "Installing Ollama local LLM inference engine..."
+      curl -fsSL https://ollama.com/install.sh | sh
+      echo "Pull default diagnostics model: ollama pull llama3.2"
+      ;;
+    whisper)
+      echo "Installing local offline faster-whisper voice dictation (en-GB)..."
+      python3 -m venv "${HOME}/.local/share/ubu-orm/dictate-venv"
+      "${HOME}/.local/share/ubu-orm/dictate-venv/bin/pip" install --upgrade pip faster-whisper
+      echo "Local Whisper installed! Press Alt+Space to dictate."
+      ;;
+    claude-code)
+      echo "Installing Claude Code CLI..."
+      command -v npm >/dev/null 2>&1 || sudo apt-get install -y nodejs npm
+      sudo npm install -g @anthropic-ai/claude-code
+      ;;
+    codex-cli)
+      echo "Installing OpenAI Codex CLI..."
+      command -v npm >/dev/null 2>&1 || sudo apt-get install -y nodejs npm
+      sudo npm install -g @openai/codex
+      ;;
+    t3-code)
+      echo "T3 Code Desktop: download signed .deb / AppImage from https://t3.codes"
+      xdg-open https://t3.codes 2>/dev/null || true
+      ;;
+    1password)
+      echo "Adding official 1Password signed APT repository..."
+      curl -sS https://downloads.1password.com/linux/keys/1password.asc | sudo gpg --dearmor --output /usr/share/keyrings/1password-archive-keyring.gpg
+      echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/1password-archive-keyring.gpg] https://downloads.1password.com/linux/debian/amd64 stable main' | sudo tee /etc/apt/sources.list.d/1password.list >/dev/null
+      sudo apt-get update && sudo apt-get install -y 1password 1password-cli
+      ;;
+    vscode)
+      echo "Adding official Microsoft VS Code signed APT repository..."
+      curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor | sudo tee /usr/share/keyrings/packages.microsoft.gpg >/dev/null
+      echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main' | sudo tee /etc/apt/sources.list.d/vscode.list >/dev/null
+      sudo apt-get update && sudo apt-get install -y code
+      ;;
+    google-chrome)
+      echo "Adding official Google Chrome signed APT repository..."
+      curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor | sudo tee /usr/share/keyrings/google-chrome.gpg >/dev/null
+      echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main' | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
+      sudo apt-get update && sudo apt-get install -y google-chrome-stable
+      ;;
+    brave)
+      echo "Adding official Brave Browser signed APT repository..."
+      curl -fsSL https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg | sudo tee /usr/share/keyrings/brave-browser-archive-keyring.gpg >/dev/null
+      echo 'deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main' | sudo tee /etc/apt/sources.list.d/brave-browser-release.list >/dev/null
+      sudo apt-get update && sudo apt-get install -y brave-browser
+      ;;
+    zed)
+      curl -f https://zed.dev/install.sh | sh
+      ;;
+    rust)
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+      ;;
+    dotnet)
+      sudo apt-get update && sudo apt-get install -y dotnet-sdk-8.0 || sudo apt-get install -y dotnet-sdk-9.0
+      ;;
+    python-uv)
+      sudo apt-get update && sudo apt-get install -y python3-venv python3-pip
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+      ;;
+    mise)
+      curl https://mise.run | sh
+      ;;
+    steam|lutris)
+      if [[ "$(ubu_orm_profile)" == "enterprise" ]]; then
+        echo "BLOCKED by Enterprise CE+ Policy: Gaming packages are disabled in Enterprise profile." >&2
+        exit 2
+      fi
+      sudo dpkg --add-architecture i386
+      sudo apt-get update && sudo apt-get install -y "$item"
+      ;;
+    *)
+      ubu-orm-pkg install "$item"
+      ;;
+  esac
+}
+
+if [[ -n "${WAYLAND_DISPLAY:-}" ]] && [[ "${2:-}" != "--inline" ]]; then
+  ubu_orm_term_run "Install ${item}" bash -lc "ubu-orm-install-item '${item}' --inline; echo; read -rp 'Press Enter...'"
+else
+  install_action
+fi

@@ -1,0 +1,10 @@
+Package: ubu-orm-webapps
+Version: 1.0.0-1~26.04
+Section: web
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, xdg-utils
+Description: Isolated standalone desktop web application manager for Ubu-Orm
+ Creates standalone desktop entries and isolated browser profiles for
+ enterprise services (Teams, Outlook, M365, GitHub, Claude, ChatGPT, Grafana).

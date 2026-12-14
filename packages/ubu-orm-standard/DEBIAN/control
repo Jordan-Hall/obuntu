@@ -1,0 +1,11 @@
+Package: ubu-orm-standard
+Version: 1.0.0-1~26.04
+Section: metapackages
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, ubu-orm-session, ubu-orm-hyprland, ubu-orm-shell, ubu-orm-menu, ubu-orm-themes, ubu-orm-fonts, ubu-orm-terminal, ubu-orm-cli, ubu-orm-editor, ubu-orm-capture, ubu-orm-clipboard, ubu-orm-hardware, ubu-orm-power, ubu-orm-webapps, ubu-orm-updates, ubu-orm-recovery, ubu-orm-diagnostics, ubu-orm-dictation, thunar, imv, zathura, mpv
+Conflicts: ubuntu-desktop, gnome-shell, gdm3
+Description: Ubu-Orm Standard Profile (Stripped-back Ubuntu 26.04 LTS + Omarchy Desktop)
+ Complete GNOME-free Omarchy desktop on official Ubuntu 26.04 LTS with
+ Quickshell, Hyprland, 16 themes, instant updates, AI diagnostics & dictation.

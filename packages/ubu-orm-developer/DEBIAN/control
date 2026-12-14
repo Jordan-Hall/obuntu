@@ -1,0 +1,11 @@
+Package: ubu-orm-developer
+Version: 1.0.0-1~26.04
+Section: metapackages
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-standard, ubu-orm-development, ubu-orm-ai, ghostty
+Conflicts: ubuntu-desktop, gnome-shell, gdm3
+Description: Ubu-Orm Developer Profile (Omarchy Full Dev + Local AI + Dictation)
+ Extends ubu-orm-standard with full developer tooling, Ghostty, local AI
+ integration, and AI voice dictation on stripped-back Ubuntu 26.04 LTS.

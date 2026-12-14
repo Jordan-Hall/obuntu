@@ -1,0 +1,82 @@
+name: Upstream Instant-Update Signed APT & Pages Pipeline
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    # Daily upstream Quickshell & Ubuntu 26.04 security rebuild for Cyber Essentials Plus 14-day SLA
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      quickshell_version:
+        description: 'Upstream Quickshell tag (blank = auto-detect latest upstream release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-apt-repo"
+  cancel-in-progress: false
+
+jobs:
+  build-verify-publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve latest upstream Quickshell release tag
+        id: qs
+        run: |
+          if [[ -n "${{ github.event.inputs.quickshell_version }}" ]]; then
+            TAG="${{ github.event.inputs.quickshell_version }}"
+          else
+            TAG="$(curl -fsSL https://api.github.com/repos/quickshell-mirror/quickshell/tags | jq -r '.[0].name' || echo v0.3.2)"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved upstream Quickshell tag: ${TAG}"
+
+      - name: Build Quickshell .deb against latest official Ubuntu 26.04 LTS Qt6 ABI
+        env:
+          QUICKSHELL_VERSION: ${{ steps.qs.outputs.tag }}
+        run: ./scripts/build-quickshell-deb.sh
+
+      - name: Build all modular Ubu-Orm .deb packages
+        run: ./scripts/build-debs.sh
+
+      - name: Generate GPG-signed APT repository (instant upstream updates)
+        env:
+          UBU_ORM_GPG_PRIVATE_KEY: ${{ secrets.UBU_ORM_GPG_PRIVATE_KEY }}
+        run: ./scripts/build-apt-repo.sh
+
+      - name: Verify clean installation on genuine ubuntu:26.04 + Qualys & CE+ checks
+        run: ./tests/verify-packages.sh
+
+      - name: Upload signed APT repository artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubu-orm-signed-apt-repo
+          path: build/apt-repo/
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/configure-pages@v5
+
+      - name: Upload signed APT repository to Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/apt-repo
+
+      - name: Deploy instant upstream APT repo to GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        id: deployment
+        uses: actions/deploy-pages@v4

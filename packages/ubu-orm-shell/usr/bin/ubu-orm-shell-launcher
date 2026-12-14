@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Launches Ubu-Orm Quickshell desktop environment, with automatic Waybar+Mako fallback
+set -euo pipefail
+
+QS_CONFIG="/usr/share/ubu-orm/quickshell/shell.qml"
+USER_QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/ubu-orm/shell.qml"
+[[ -f "$USER_QS_CONFIG" ]] && QS_CONFIG="$USER_QS_CONFIG"
+
+# Kill stale instances cleanly
+pkill -x quickshell 2>/dev/null || true
+pkill -x waybar 2>/dev/null || true
+pkill -x mako 2>/dev/null || true
+
+if command -v quickshell >/dev/null 2>&1 && [[ -f "$QS_CONFIG" ]]; then
+  nohup quickshell -p "$QS_CONFIG" >/tmp/ubu-orm-quickshell.log 2>&1 &
+  QS_PID=$!
+  sleep 1.2
+  if kill -0 "$QS_PID" 2>/dev/null; then
+    # Start mako only if Quickshell notification server isn't handling dbus
+    exit 0
+  fi
+fi
+
+# Seamless fallback to theme-synced Waybar + Mako
+nohup waybar -c "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/config.jsonc" -s "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/style.css" >/tmp/ubu-orm-waybar.log 2>&1 &
+nohup mako >/tmp/ubu-orm-mako.log 2>&1 &

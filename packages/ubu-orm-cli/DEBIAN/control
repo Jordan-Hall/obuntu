@@ -1,0 +1,11 @@
+Package: ubu-orm-cli
+Version: 1.0.0-1~26.04
+Section: shells
+Priority: optional
+Architecture: all
+Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Depends: ubu-orm-base, bash-completion, starship, tmux, zoxide, fzf, ripgrep, fd-find, bat, eza, btop, fastfetch, direnv, jq
+Description: Omarchy enhanced shell environment and Ubuntu CLI shims
+ Integrates Starship prompt, Tmux, Zoxide, Fzf, Ripgrep, Eza, Bat (with 'bat'
+ shim for Ubuntu's batcat), Fd (with 'fd' shim for fdfind), Btop, Fastfetch,
+ Direnv, and Omarchy productivity aliases.

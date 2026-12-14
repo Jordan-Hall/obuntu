@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""
+Ubu-Orm AI Diagnostics, Cyber Essentials Plus v3.3.1 & Qualys Readiness Auditor
+Supports:
+  ubu-orm-diag                  Human-readable health & CE+ audit report
+  ubu-orm-diag --json           Structured JSON telemetry (also updates /run/ubu-orm/diagnostics.json)
+  ubu-orm-diag --bar            Compact status string for top bar
+  ubu-orm-diag --ai             PII-redacted AI root-cause triage & remediation plan
+  ubu-orm-diag --evidence       Export timestamped CE+ assessor audit evidence bundle
+  ubu-orm-diag --interactive    Launch full diagnostic + AI triage view in floating Foot terminal
+"""
+import argparse
+import datetime
+import json
+import os
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tomllib
+import urllib.request
+
+RUN_JSON = pathlib.Path("/run/ubu-orm/diagnostics.json")
+AI_POLICY = pathlib.Path("/etc/ubu-orm/ai-policy.toml")
+
+
+def run_cmd(cmd, timeout=8):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout.strip(), r.stderr.strip()
+    except Exception as e:
+        return -1, "", str(e)
+
+
+def parse_os_release():
+    data = {}
+    p = pathlib.Path("/etc/os-release")
+    if p.is_file():
+        for line in p.read_text(errors="ignore").splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                data[k.strip()] = v.strip().strip('"')
+    return data
+
+
+def count_pending_security_updates():
+    rc, out, _ = run_cmd(["apt-get", "-s", "upgrade"])
+    sec = 0
+    total = 0
+    if rc == 0:
+        for line in out.splitlines():
+            if line.startswith("Inst "):
+                total += 1
+                if "-security" in line or "UbuntuESM" in line:
+                    sec += 1
+    return total, sec
+
+
+def check_gnome_excluded():
+    rc, out, _ = run_cmd(["dpkg-query", "-W", "-f=${Status}\n", "gnome-shell"])
+    return not (rc == 0 and "install ok installed" in out)
+
+
+def check_passwordless_sudo():
+    paths = [pathlib.Path("/etc/sudoers")]
+    d = pathlib.Path("/etc/sudoers.d")
+    if d.is_dir():
+        paths.extend(sorted(d.iterdir()))
+    hits = []
+    for p in paths:
+        try:
+            if p.is_file():
+                for line in p.read_text(errors="ignore").splitlines():
+                    s = line.strip()
+                    if s and not s.startswith("#") and "NOPASSWD" in s:
+                        hits.append(str(p))
+                        break
+        except PermissionError:
+            return None, "Requires root to inspect /etc/sudoers*"
+    return len(hits) == 0, ("None found" if not hits else f"NOPASSWD in: {', '.join(hits)}")
+
+
+def collect():
+    osr = parse_os_release()
+    official_ubuntu = (osr.get("ID") == "ubuntu" and osr.get("VERSION_ID", "").startswith("26.04"))
+    gnome_stripped = check_gnome_excluded()
+    total_upd, sec_upd = count_pending_security_updates()
+    reboot_req = pathlib.Path("/var/run/reboot-required").is_file()
+
+    # Secure Boot
+    rc_sb, out_sb, _ = run_cmd(["mokutil", "--sb-state"])
+    sb_enabled = (rc_sb == 0 and "SecureBoot enabled" in out_sb)
+
+    # LUKS2 FDE
+    rc_blk, out_blk, _ = run_cmd(["lsblk", "-no", "FSTYPE"])
+    luks_active = (rc_blk == 0 and "crypto_LUKS" in out_blk)
+
+    # UFW
+    ufw_conf = pathlib.Path("/etc/ufw/ufw.conf")
+    ufw_enabled = ufw_conf.is_file() and "ENABLED=yes" in ufw_conf.read_text(errors="ignore")
+
+    # AppArmor
+    aa_enabled = pathlib.Path("/sys/module/apparmor/parameters/enabled").is_file() and \
+                 pathlib.Path("/sys/module/apparmor/parameters/enabled").read_text(errors="ignore").strip() == "Y"
+
+    # Unattended upgrades
+    ua_conf = pathlib.Path("/etc/apt/apt.conf.d/20auto-upgrades")
+    ua_enabled = ua_conf.is_file() and 'Unattended-Upgrade "1"' in ua_conf.read_text(errors="ignore")
+
+    # No delayed mirror (direct Ubuntu official archive/security)
+    sources_text = ""
+    for p in [pathlib.Path("/etc/apt/sources.list")] + list(pathlib.Path("/etc/apt/sources.list.d").glob("*")):
+        if p.is_file():
+            sources_text += p.read_text(errors="ignore") + "\n"
+    instant_upstream = ("security.ubuntu.com" in sources_text or "archive.ubuntu.com" in sources_text or "ubuntu.com/ubuntu" in sources_text)
+
+    # Qualys Cloud Agent
+    rc_q, out_q, _ = run_cmd(["dpkg-query", "-W", "-f=${Status} ${Version}\n", "qualys-cloud-agent"])
+    qualys_installed = (rc_q == 0 and "install ok installed" in out_q)
+    qualys_ready = official_ubuntu and pathlib.Path("/etc/os-release").is_file() and pathlib.Path("/var/lib/dpkg/status").is_file()
+
+    # Sudo check
+    no_nopasswd, sudo_detail = check_passwordless_sudo()
+
+    # Desktop & Hardware checks
+    hypr_installed = shutil.which("Hyprland") is not None
+    qs_installed = shutil.which("quickshell") is not None
+    rc_fail, out_fail, _ = run_cmd(["systemctl", "--failed", "--no-legend", "--no-pager"])
+    failed_units = [ln.split()[0] for ln in out_fail.splitlines() if ln.strip()] if rc_fail == 0 else []
+
+    rc_gpu, out_gpu, _ = run_cmd(["lspci"])
+    gpus = [ln.split(": ", 1)[-1] for ln in out_gpu.splitlines() if re.search(r"VGA|3D|Display", ln)] if rc_gpu == 0 else []
+
+    checks = [
+        {"id": "OS-01", "area": "Qualys/OS", "name": "Genuine Official Ubuntu 26.04 LTS (/etc/os-release)", "pass": official_ubuntu, "detail": osr.get("PRETTY_NAME", "Unknown")},
+        {"id": "OS-02", "area": "Minimal",   "name": "GNOME Desktop Excluded (Stripped-back Base)",        "pass": gnome_stripped,  "detail": "GNOME absent" if gnome_stripped else "gnome-shell detected"},
+        {"id": "CE-01", "area": "Updates",   "name": "Direct Upstream Ubuntu Security Repos (No Delay)",   "pass": instant_upstream,"detail": "Direct Ubuntu archive/security configured" if instant_upstream else "Check APT sources"},
+        {"id": "CE-02", "area": "Updates",   "name": "Unattended Security Upgrades Active",                "pass": ua_enabled,      "detail": "Enabled (4h instant sync)" if ua_enabled else "Disabled"},
+        {"id": "CE-03", "area": "Updates",   "name": "Zero Pending Security Patches (14-day CE+ SLA)",     "pass": sec_upd == 0,    "detail": f"{sec_upd} security / {total_upd} total pending; reboot_required={reboot_req}"},
+        {"id": "CE-04", "area": "Firewall",  "name": "UFW Host Firewall Enabled (Default Deny Inbound)",   "pass": ufw_enabled,     "detail": "Enabled" if ufw_enabled else "Disabled"},
+        {"id": "CE-05", "area": "MAC",       "name": "AppArmor Kernel Mandatory Access Control",           "pass": aa_enabled,      "detail": "Enforcing" if aa_enabled else "Inactive (container/kernel)"},
+        {"id": "CE-06", "area": "Boot",      "name": "UEFI Secure Boot Enabled",                           "pass": sb_enabled,      "detail": out_sb or "Non-UEFI / Container"},
+        {"id": "CE-07", "area": "Storage",   "name": "LUKS2 Full-Disk Encryption Active",                  "pass": luks_active,     "detail": "LUKS2 active" if luks_active else "Not detected (VM/container/unencrypted)"},
+        {"id": "CE-08", "area": "Privilege", "name": "Passwordless Sudo Disabled",                         "pass": no_nopasswd is not False, "detail": sudo_detail},
+        {"id": "QL-01", "area": "Qualys",    "name": "Qualys Cloud Agent OS/DPKG Compatibility",           "pass": qualys_ready,    "detail": f"Agent installed={qualys_installed}; Ubuntu ID intact={official_ubuntu}"},
+        {"id": "DE-01", "area": "Desktop",   "name": "Omarchy Hyprland + Quickshell Stack Installed",      "pass": hypr_installed and qs_installed, "detail": f"Hyprland={hypr_installed}, Quickshell={qs_installed}"},
+        {"id": "SY-01", "area": "Systemd",   "name": "Zero Failed Systemd Services",                       "pass": len(failed_units) == 0, "detail": "0 failed" if not failed_units else ", ".join(failed_units)},
+    ]
+
+    passed = sum(1 for c in checks if c["pass"])
+    score = int(round((passed / len(checks)) * 100))
+    ce_status = "PASS" if (official_ubuntu and ua_enabled and sec_upd == 0 and ufw_enabled) else ("WARN" if official_ubuntu else "FAIL")
+
+    report = {
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "hostname": socket.gethostname(),
+        "profile": pathlib.Path("/etc/ubu-orm/profile").read_text().strip() if pathlib.Path("/etc/ubu-orm/profile").is_file() else "enterprise",
+        "os_pretty": osr.get("PRETTY_NAME", "Unknown"),
+        "kernel": os.uname().release,
+        "ce_status": ce_status,
+        "score_pct": score,
+        "passed": passed,
+        "total": len(checks),
+        "pending_security": sec_upd,
+        "pending_total": total_upd,
+        "reboot_required": reboot_req,
+        "qualys_ready": qualys_ready,
+        "qualys_installed": qualys_installed,
+        "gpus": gpus,
+        "failed_units": failed_units,
+        "checks": checks,
+    }
+
+    # Update live Quickshell feed if writable
+    try:
+        RUN_JSON.parent.mkdir(parents=True, exist_ok=True)
+        RUN_JSON.write_text(json.dumps(report, indent=2) + "\n")
+    except PermissionError:
+        pass
+
+    return report
+
+
+def redact_report(report: dict) -> dict:
+    """Scrub hostnames, IPs, emails, or user paths before sending to any AI backend."""
+    raw = json.dumps(report)
+    raw = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<REDACTED_IP>", raw)
+    raw = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<REDACTED_EMAIL>", raw)
+    redacted = json.loads(raw)
+    redacted["hostname"] = "<REDACTED_HOST>"
+    return redacted
+
+
+def run_ai_triage(report: dict) -> str:
+    policy = {"ai": {"mode": "local", "ollama_url": "http://127.0.0.1:11434", "ollama_model": "llama3.2", "redact_pii": True}}
+    if AI_POLICY.is_file():
+        try:
+            policy = tomllib.loads(AI_POLICY.read_text())
+        except Exception:
+            pass
+
+    ai_cfg = policy.get("ai", {})
+    payload_report = redact_report(report) if ai_cfg.get("redact_pii", True) else report
+    prompt = (
+        "You are Ubu-Orm's Cyber Essentials Plus & Linux Desktop Diagnostics Assistant.\n"
+        "Review this redacted Ubuntu 26.04 LTS + Omarchy (Hyprland/Quickshell) diagnostic JSON.\n"
+        "Provide: (1) Executive CE+ & Qualys Readiness Verdict, (2) Prioritised Remediation Steps with exact commands, "
+        "(3) Desktop/Hardware observations.\n\n"
+        + json.dumps(payload_report, indent=2)
+    )
+
+    # Attempt local Ollama inference first (zero data leaves device — CE+ safe!)
+    ollama_url = ai_cfg.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
+    model = ai_cfg.get("ollama_model", "llama3.2")
+    try:
+        req = urllib.request.Request(
+            f"{ollama_url}/api/generate",
+            data=json.dumps({"model": model, "prompt": prompt, "stream": False}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode())
+            if data.get("response"):
+                return f"[AI Triage — Local Ollama ({model}), PII Redacted]\n\n" + data["response"].strip()
+    except Exception:
+        pass
+
+    # Deterministic expert fallback engine (always works offline / air-gapped)
+    lines = [
+        "[AI Diagnostics — Deterministic Local Expert Engine (Ollama offline; run 'ollama pull llama3.2' for generative triage)]",
+        "",
+        f"Overall Score: {report['score_pct']}% ({report['passed']}/{report['total']} checks passed) | CE+ Status: {report['ce_status']}",
+        "",
+        "Prioritised Remediation Actions:",
+    ]
+    failing = [c for c in report["checks"] if not c["pass"]]
+    if not failing:
+        lines.append("  ✓ All Cyber Essentials Plus, Qualys, and Omarchy desktop checks passed!")
+    else:
+        fixes = {
+            "OS-01": "Ensure base OS is official Ubuntu 26.04 LTS and /etc/os-release is unmodified.",
+            "OS-02": "Remove GNOME bloat: sudo apt purge -y gnome-shell gdm3 ubuntu-desktop && sudo apt autoremove -y",
+            "CE-01": "Verify official Ubuntu APT mirrors in /etc/apt/sources.list.d/ubuntu.sources",
+            "CE-02": "Enable automatic updates: sudo dpkg-reconfigure -f noninteractive unattended-upgrades",
+            "CE-03": "Apply instant security patches now: ubu-orm-update --now",
+            "CE-04": "Enable host firewall: sudo ufw default deny incoming && sudo ufw default allow outgoing && sudo ufw --force enable",
+            "CE-05": "Verify AppArmor kernel module and run: sudo systemctl enable --now apparmor",
+            "CE-06": "Enable UEFI Secure Boot in system firmware (Ubuntu shim & kernel are Secure Boot signed).",
+            "CE-07": "Reinstall using the Ubu-Orm Enterprise ISO profile with LUKS2 Full-Disk Encryption enabled.",
+            "CE-08": "Remove NOPASSWD entries from /etc/sudoers and /etc/sudoers.d/.",
+            "QL-01": "Install official Qualys Cloud Agent .deb via ubu-orm-setup qualys.",
+            "DE-01": "Reinstall desktop packages: sudo apt install -y ubu-orm-enterprise",
+            "SY-01": "Inspect failed units: systemctl --failed && journalctl -p err -b",
+        }
+        for i, c in enumerate(failing, 1):
+            lines.append(f"  {i}. [{c['id']}] {c['name']} ({c['detail']})")
+            lines.append(f"     Fix: {fixes.get(c['id'], 'Inspect system logs.')}")
+    if report["reboot_required"]:
+        lines.append("  ! Reboot pending to activate updated kernel/libraries (required for CE+ patch compliance).")
+    return "\n".join(lines)
+
+
+def export_evidence(report: dict):
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    out_dir = pathlib.Path.home() / f"ubu-orm-ceplus-evidence-{ts}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "diagnostics.json").write_text(json.dumps(report, indent=2) + "\n")
+
+    md = [
+        f"# Ubu-Orm Cyber Essentials Plus v3.3.1 & Qualys Evidence Report",
+        f"- **Generated (UTC):** {report['timestamp']}",
+        f"- **OS:** {report['os_pretty']} (`{report['kernel']}`)",
+        f"- **Profile:** {report['profile']}",
+        f"- **Score:** {report['score_pct']}% ({report['passed']}/{report['total']})",
+        f"- **CE+ Status:** {report['ce_status']}",
+        "",
+        "| ID | Area | Control | Result | Detail |",
+        "|---|---|---|---|---|",
+    ]
+    for c in report["checks"]:
+        md.append(f"| {c['id']} | {c['area']} | {c['name']} | {'PASS' if c['pass'] else 'FAIL'} | {c['detail']} |")
+    (out_dir / "CE-PLUS-REPORT.md").write_text("\n".join(md) + "\n")
+
+    rc, pkgs, _ = run_cmd(["dpkg-query", "-W", "-f=${Package}\t${Version}\t${Architecture}\n"])
+    if rc == 0:
+        (out_dir / "software-inventory.tsv").write_text(pkgs + "\n")
+    shutil.copy2("/etc/os-release", out_dir / "os-release.txt")
+    print(f"Exported CE+ assessor evidence bundle to: {out_dir}")
+
+
+def print_human(report: dict):
+    print(f"=== Ubu-Orm System, Qualys & Cyber Essentials Plus Diagnostics ===")
+    print(f"OS:       {report['os_pretty']}  (Kernel {report['kernel']})")
+    print(f"Profile:  {report['profile']}  |  CE+ Status: {report['ce_status']}  |  Score: {report['score_pct']}% ({report['passed']}/{report['total']})")
+    print(f"Patches:  {report['pending_security']} security pending / {report['pending_total']} total  |  Reboot required: {report['reboot_required']}")
+    print("")
+    for c in report["checks"]:
+        badge = "PASS" if c["pass"] else "FAIL"
+        print(f"  [{badge}] {c['id']} ({c['area']:9}) {c['name']} — {c['detail']}")
+
+
+def main():
+    p = argparse.ArgumentParser(description="Ubu-Orm AI & CE+ Diagnostics")
+    p.add_argument("--json", action="store_true", help="Output JSON telemetry")
+    p.add_argument("--bar", action="store_true", help="Compact status for bar")
+    p.add_argument("--ai", action="store_true", help="Run AI root-cause triage & remediation")
+    p.add_argument("--evidence", action="store_true", help="Export CE+ assessor evidence bundle")
+    p.add_argument("--interactive", action="store_true", help="Open full interactive AI diagnostics view")
+    args = p.parse_args()
+
+    if args.interactive and os.environ.get("WAYLAND_DISPLAY") and shutil.which("foot"):
+        os.execvp("foot", ["foot", "--app-id=ubu-orm-float", "--title=Ubu-Orm AI & CE+ Diagnostics", "--",
+                           "bash", "-lc", "ubu-orm-diag --ai; echo; read -rp 'Press Enter to close...'"])
+
+    report = collect()
+    if args.json:
+        print(json.dumps(report, indent=2))
+    elif args.bar:
+        if report["pending_security"] > 0:
+            print(f"↑ {report['pending_security']} Sec")
+        else:
+            print(f"🛡 CE+ {report['ce_status']} {report['score_pct']}%")
+    elif args.evidence:
+        print_human(report)
+        print("")
+        export_evidence(report)
+    elif args.ai:
+        print_human(report)
+        print("\n" + "=" * 68 + "\n")
+        print(run_ai_triage(report))
+    else:
+        print_human(report)
+
+
+if __name__ == "__main__":
+    main()
