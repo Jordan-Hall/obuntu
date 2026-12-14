@@ -2,21 +2,17 @@
 autoinstall:
   version: 1
   source:
-    id: ubuntu-desktop-minimal
+    id: ubuntu-server-minimal
     search_drivers: true
   locale: en_GB.UTF-8
   keyboard:
     layout: gb
-  # Graphical Ubuntu Desktop installer prompts for Wi-Fi/Network, LUKS2 FDE storage, and user identity
+  # Clean Omarchy-style TUI prompts for Wi-Fi/Network, LUKS2 FDE storage & user identity (zero GNOME live bloat!)
   interactive-sections:
     - network
     - storage
     - identity
   updates: security
-  drivers:
-    install: true
-  codecs:
-    install: true
   apt:
     fallback: continue-anyway
     geoip: true

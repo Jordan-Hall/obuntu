@@ -39,16 +39,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          split -b 1800M -d obuntu-26.04.1-desktop-amd64.iso obuntu-26.04.1-desktop-amd64.iso.part.
-          sha256sum obuntu-26.04.1-desktop-amd64.iso.part.* >> obuntu-26.04.1-desktop-amd64.iso.sha256
+          split -b 1800M -d obuntu-26.04.1-amd64.iso obuntu-26.04.1-amd64.iso.part.
+          sha256sum obuntu-26.04.1-amd64.iso.part.* >> obuntu-26.04.1-amd64.iso.sha256
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" --clobber \
-              obuntu-26.04.1-desktop-amd64.iso.part.* \
-              obuntu-26.04.1-desktop-amd64.iso.sha256
+              obuntu-26.04.1-amd64.iso.part.* \
+              obuntu-26.04.1-amd64.iso.sha256
           else
             gh release create "${GITHUB_REF_NAME}" \
-              obuntu-26.04.1-desktop-amd64.iso.part.* \
-              obuntu-26.04.1-desktop-amd64.iso.sha256 \
-              --title "Obuntu ${GITHUB_REF_NAME} (Ubuntu 26.04.1 LTS Desktop)" \
-              --notes "Reassemble ISO with: \`cat obuntu-26.04.1-desktop-amd64.iso.part.* > obuntu-26.04.1-desktop-amd64.iso && sha256sum -c obuntu-26.04.1-desktop-amd64.iso.sha256\`"
+              obuntu-26.04.1-amd64.iso.part.* \
+              obuntu-26.04.1-amd64.iso.sha256 \
+              --title "Obuntu ${GITHUB_REF_NAME} (Official Ubuntu 26.04.1 LTS — Slim Zero-GNOME)" \
+              --notes "Reassemble ISO with: \`cat obuntu-26.04.1-amd64.iso.part.* > obuntu-26.04.1-amd64.iso && sha256sum -c obuntu-26.04.1-amd64.iso.sha256\`"
           fi
