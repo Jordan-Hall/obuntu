@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Obuntu Wayland Session Wrapper — Adaptive Hybrid GPU (Dell Precision 7680 / Optimus),
+# Obuntu Wayland Session Wrapper — Adaptive Hybrid GPU (Dell Precision 7680 / Optimus / AMD+NVIDIA),
 # Discrete NVIDIA Desktop (RTX 4060), Intel/AMD iGPU, ARM64 & VM auto-configuration
 set -euo pipefail
 
@@ -19,6 +19,7 @@ export MALLOC_ARENA_MAX="2"
 
 # Smart GPU Topology Detection for Aquamarine / Hyprland 0.53+
 IGPU_CARDS=()
+IGPU_VENDORS=()
 DGPU_CARDS=()
 
 for card in /dev/dri/card[0-9]*; do
@@ -27,18 +28,32 @@ for card in /dev/dri/card[0-9]*; do
   [[ -f "${sysdev}/vendor" ]] || continue
   vendor="$(cat "${sysdev}/vendor" 2>/dev/null || true)"
   case "$vendor" in
-    0x8086|0x1002) IGPU_CARDS+=("$card") ;; # Intel or AMD
-    0x10de)        DGPU_CARDS+=("$card") ;; # NVIDIA
+    0x8086|0x1002)
+      IGPU_CARDS+=("$card")
+      IGPU_VENDORS+=("$vendor")
+      ;;
+    0x10de)
+      DGPU_CARDS+=("$card")
+      ;;
   esac
 done
 
 if [[ ${#IGPU_CARDS[@]} -gt 0 && ${#DGPU_CARDS[@]} -gt 0 ]]; then
-  # HYBRID LAPTOP (e.g., Dell Precision 7680: Intel Raptor Lake iGPU + NVIDIA RTX 2000 Ada)
+  # HYBRID LAPTOP (e.g., Dell Precision 7680: Intel Raptor Lake iGPU + NVIDIA RTX 2000 Ada, or AMD+NVIDIA)
   # Put iGPU FIRST so Hyprland renders silently at ~2W while NVIDIA sleeps in RTD3 D3cold!
-  # External dGPU-wired outputs & PRIME offload (obuntu-gpu-run / CUDA / Ollama) still work!
   ordered=("${IGPU_CARDS[@]}" "${DGPU_CARDS[@]}")
   export AQ_DRM_DEVICES="$(IFS=:; echo "${ordered[*]}")"
-  export LIBVA_DRIVER_NAME="iHD"
+  if [[ "${IGPU_VENDORS[0]}" == "0x1002" ]]; then
+    export LIBVA_DRIVER_NAME="radeonsi"
+  else
+    export LIBVA_DRIVER_NAME="iHD"
+  fi
+elif [[ ${#IGPU_CARDS[@]} -gt 0 ]]; then
+  if [[ "${IGPU_VENDORS[0]}" == "0x1002" ]]; then
+    export LIBVA_DRIVER_NAME="radeonsi"
+  else
+    export LIBVA_DRIVER_NAME="iHD"
+  fi
 elif [[ ${#DGPU_CARDS[@]} -gt 0 ]]; then
   # NVIDIA-ONLY DESKTOP (e.g., RTX 4060 desktop)
   export LIBVA_DRIVER_NAME="nvidia"
@@ -56,11 +71,14 @@ if systemd-detect-virt --quiet 2>/dev/null; then
   fi
 fi
 
+# Start headless secret service (org.freedesktop.secrets) unlocked via greetd PAM — zero GNOME desktop bloat
+if command -v gnome-keyring-daemon >/dev/null 2>&1; then
+  eval "$(gnome-keyring-daemon --start --components=secrets,ssh 2>/dev/null || true)"
+  export SSH_AUTH_SOCK
+fi
+
 # Sync user defaults safely on first login / upgrade
 /usr/local/lib/obuntu/init-user.sh || true
 
-if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-  dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM AQ_DRM_DEVICES || true
-fi
-
+# Note: dbus-update-activation-environment runs inside Hyprland exec-once AFTER WAYLAND_DISPLAY is live!
 exec Hyprland "$@"

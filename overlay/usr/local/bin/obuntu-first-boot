@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Obuntu One-Time First-Boot Readiness Checklist (runs once per user on first graphical login)
+set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+obuntu_ensure_user_dirs
+MARKER="${OBUNTU_USER_STATE}/first-boot-done"
+
+if [[ "${1:-}" != "--force" && -f "$MARKER" ]]; then
+  exit 0
+fi
+
+touch "$MARKER"
+
+# Wait briefly for Quickshell & foot --server to settle on very first boot
+sleep 1.5
+
+obuntu_term_run "Welcome to Obuntu 26.04 LTS" bash -lc '
+  echo "================================================================"
+  echo "  Obuntu — Official Ubuntu 26.04.1 LTS (Zero-GNOME + Omarchy)"
+  echo "================================================================"
+  echo
+  obuntu-hardware-tune status 2>/dev/null || true
+  echo
+  obuntu-recovery status 2>/dev/null || true
+  echo
+  echo "--- Core Keybindings (Super+K for full list) ---"
+  echo "  Super + Space        Go... Command Menu  (?=AI  !cmd  =calc  /files)"
+  echo "  Super + A            Instant Local AI Bar (PII-redacted)"
+  echo "  Super + X            AI Agent Scratchpad Workspace"
+  echo "  Super + Return       Foot Terminal (shared server, ~3 MB RAM)"
+  echo "  Alt   + Space        OpenWhisper Local Voice Dictation (en-GB)"
+  echo "  Super + Ctrl + S     Security, Qualys & Cyber Essentials Plus Hub"
+  echo
+  echo "--- Optional 1-Click Setup (skip anytime) ---"
+  echo "  [1] Install Tailscale Mesh VPN      [4] Install Ollama (Offline Local Models)"
+  echo "  [2] Qualys Cloud Agent Setup Guide  [5] Run Cyber Essentials Plus Audit"
+  echo "  [3] Install OpenWhisper Dictation   [Enter] Finish & start working"
+  echo
+  read -rn1 -p "Choice: " ch; echo; echo
+  case "$ch" in
+    1) obuntu-tailscale install ;;
+    2) obuntu-setup qualys ;;
+    3) obuntu-dictate install ;;
+    4) obuntu-install-item ollama ;;
+    5) obuntu-diag --ai ;;
+  esac
+  [[ -n "$ch" ]] && read -rp "Press Enter to close..."
+'

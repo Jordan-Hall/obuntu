@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Obuntu Security-First AI Agent Sandbox (Bubblewrap)
+# Runs any AI agent or local model tool with ONLY the current workspace ($PWD) writable.
+# Completely hides ~/.ssh, ~/.gnupg, ~/.aws, ~/.kube, browser profiles & personal files!
+# Add --offline to cut all network access (100% air-gapped execution).
+#
+# Usage:
+#   obuntu-ai-sandbox [--offline] <command> [args...]
+#   obuntu-ai-sandbox --offline bash
+#   obuntu-ai-sandbox claude
+set -euo pipefail
+
+OFFLINE=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --offline|-o) OFFLINE=1; shift ;;
+    -h|--help)
+      echo "Usage: obuntu-ai-sandbox [--offline] <command> [args...]"
+      echo "  Mounts \$PWD read-write and /usr,/lib,/etc read-only."
+      echo "  Hides ~/.ssh, ~/.gnupg, ~/.aws, ~/.kube, browser profiles & personal files."
+      echo "  --offline  Unshares network namespace (100% air-gapped, zero outbound traffic)."
+      exit 0
+      ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+
+if [[ $# -eq 0 ]]; then
+  set -- bash
+fi
+
+if ! command -v bwrap >/dev/null 2>&1; then
+  echo "ERROR: bubblewrap (bwrap) not installed. Run: sudo apt install -y bubblewrap" >&2
+  exit 1
+fi
+
+WORKDIR="$(pwd -P)"
+SANDBOX_HOME="/tmp/obuntu-sandbox-home"
+
+BWRAP_ARGS=(
+  --die-with-parent
+  --unshare-pid
+  --unshare-ipc
+  --unshare-uts
+  --new-session
+  --ro-bind /usr /usr
+  --ro-bind /etc /etc
+  --symlink usr/bin /bin
+  --symlink usr/sbin /sbin
+  --symlink usr/lib /lib
+  --proc /proc
+  --dev /dev
+  --tmpfs /tmp
+  --tmpfs /var/tmp
+  --tmpfs /run
+  --tmpfs "$HOME"
+  --dir "$SANDBOX_HOME"
+  --bind "$WORKDIR" "$WORKDIR"
+  --chdir "$WORKDIR"
+  --setenv HOME "$SANDBOX_HOME"
+  --setenv OBUNTU_SANDBOXED "1"
+)
+
+[[ -d /lib64 ]] && BWRAP_ARGS+=(--symlink usr/lib64 /lib64)
+[[ -d /usr/local ]] && BWRAP_ARGS+=(--ro-bind /usr/local /usr/local)
+[[ -d /opt ]] && BWRAP_ARGS+=(--ro-bind /opt /opt)
+
+if [[ "$OFFLINE" -eq 1 ]]; then
+  BWRAP_ARGS+=(--unshare-net --setenv OBUNTU_SANDBOX_OFFLINE "1")
+fi
+
+exec bwrap "${BWRAP_ARGS[@]}" "$@"

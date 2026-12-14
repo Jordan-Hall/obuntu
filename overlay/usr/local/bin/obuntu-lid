@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Obuntu Smart Laptop Lid & External Dock Handler (Hyprland switch:on/off:Lid Switch)
+# Docked (external monitor connected): disables internal eDP panel cleanly without sleeping.
+# Undocked (internal panel only): locks screen (CE+) and suspends cleanly.
+set -euo pipefail
+
+action="${1:-status}"
+if ! command -v hyprctl >/dev/null 2>&1; then
+  exit 0
+fi
+
+INTERNAL="$(hyprctl monitors all -j 2>/dev/null | jq -r '.[] | select(.name | test("^eDP|^LVDS")) | .name' | head -n1)"
+EXTERNAL_COUNT="$(hyprctl monitors all -j 2>/dev/null | jq '[.[] | select((.name | test("^eDP|^LVDS")) | not)] | length' 2>/dev/null || echo 0)"
+
+case "$action" in
+  close)
+    if [[ "${EXTERNAL_COUNT}" -gt 0 && -n "${INTERNAL}" ]]; then
+      hyprctl keyword monitor "${INTERNAL}, disable" >/dev/null 2>&1 || true
+    else
+      loginctl lock-session >/dev/null 2>&1 || true
+      systemctl suspend >/dev/null 2>&1 || true
+    fi
+    ;;
+  open)
+    if [[ -n "${INTERNAL}" ]]; then
+      hyprctl keyword monitor "${INTERNAL}, preferred, auto, auto" >/dev/null 2>&1 || true
+    fi
+    ;;
+  status)
+    echo "Internal panel: ${INTERNAL:-none} | External monitors: ${EXTERNAL_COUNT}"
+    ;;
+esac

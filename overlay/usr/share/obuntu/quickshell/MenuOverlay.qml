@@ -5,7 +5,11 @@ import QtQuick
 import QtQuick.Layouts
 
 // Native Omarchy Quattro-style Command Palette Overlay (Go... / <- Setup... / <- Install...)
-// Supports instant AI handoff: prefix with "? <question>" or "! <command>" and press Enter!
+// Inline prefixes (0 MB extra daemon RAM):
+//   ? <question>   -> Instant Local AI (AiOverlay)
+//   ! <task>       -> Safe AI Shell Command (AiOverlay)
+//   = <expr>       -> Instant Calculator (Enter copies result)
+//   / <name>       -> Quick File Search in $HOME (Enter opens file)
 PanelWindow {
     id: overlay
     required property var theme
@@ -16,8 +20,12 @@ PanelWindow {
     property string query: ""
     property int selectedIndex: 0
     property var menuData: ({})
+    property var fileResults: []
 
-    readonly property bool aiPrefixActive: overlay.query.trim().startsWith("?") || overlay.query.trim().startsWith("!")
+    readonly property string trimmedQuery: overlay.query.trim()
+    readonly property bool aiPrefixActive: trimmedQuery.startsWith("?") || trimmedQuery.startsWith("!")
+    readonly property bool calcPrefixActive: trimmedQuery.startsWith("=")
+    readonly property bool filePrefixActive: trimmedQuery.startsWith("/")
 
     visible: open
     anchors {
@@ -57,6 +65,7 @@ PanelWindow {
                     } else {
                         overlay.currentMenuId = overlay.menuData[msg.menu] ? msg.menu : "root";
                         overlay.query = "";
+                        overlay.fileResults = [];
                         overlay.selectedIndex = 0;
                         overlay.open = true;
                         searchInput.forceActiveFocus();
@@ -66,12 +75,64 @@ PanelWindow {
         }
     }
 
+    // On-demand home file search (only runs while typing "/ <term>")
+    Timer {
+        id: fileSearchDebounce
+        interval: 150
+        repeat: false
+        onTriggered: {
+            const term = overlay.trimmedQuery.slice(1).trim();
+            if (term.length < 2) {
+                overlay.fileResults = [];
+                return;
+            }
+            fileSearchProc.command = [
+                "bash", "-lc",
+                "if command -v fdfind >/dev/null 2>&1; then fdfind --max-depth 5 --max-results 10 --ignore-case -- " +
+                JSON.stringify(term) + " \"$HOME\" 2>/dev/null; else find \"$HOME\" -maxdepth 4 -iname " +
+                JSON.stringify("*" + term + "*") + " 2>/dev/null | head -n 10; fi"
+            ];
+            fileSearchProc.running = true;
+        }
+    }
+
+    Process {
+        id: fileSearchProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = this.text.trim().split("\n").filter(s => s.length > 0);
+                const home = Quickshell.env("HOME") || "";
+                overlay.fileResults = lines.map(p => ({
+                    id: "__file__",
+                    icon: "󰈙",
+                    label: home && p.startsWith(home) ? ("~" + p.slice(home.length)) : p,
+                    filepath: p
+                }));
+                overlay.selectedIndex = 0;
+            }
+        }
+    }
+
+    function safeCalc(expr) {
+        // Strict arithmetic-only evaluator (digits, operators, parens, decimals, spaces)
+        const clean = expr.replace(/\s+/g, "");
+        if (!clean || !/^[0-9+\-*/().%^]+$/.test(clean)) return "";
+        try {
+            const jsExpr = clean.replace(/\^/g, "**");
+            const val = Function('"use strict"; return (' + jsExpr + ');')();
+            if (typeof val === "number" && isFinite(val)) {
+                return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(6)));
+            }
+        } catch (e) {}
+        return "";
+    }
+
     function currentNode() {
         return overlay.menuData[overlay.currentMenuId] || { title: "Go...", items: [] };
     }
 
     function filteredItems() {
-        const q = overlay.query.trim();
+        const q = overlay.trimmedQuery;
         if (q.startsWith("?") || q.startsWith("!")) {
             return [{
                 id: "__ai__",
@@ -79,6 +140,25 @@ PanelWindow {
                 label: (q.startsWith("!") ? "AI Command: " : "Ask Local AI: ") + (q.slice(1).trim() || "...")
             }];
         }
+        if (q.startsWith("=")) {
+            const expr = q.slice(1).trim();
+            const res = safeCalc(expr);
+            return [{
+                id: "__calc__",
+                icon: "󰃬",
+                label: res ? (expr + " = " + res + "   (Enter to copy)") : "Type maths e.g. = 240 * 1.2",
+                value: res
+            }];
+        }
+        if (q.startsWith("/")) {
+            if (q.slice(1).trim().length < 2) {
+                return [{ id: "__hint__", icon: "󰍉", label: "Type 2+ chars to search files in ~..." }];
+            }
+            return overlay.fileResults.length > 0
+                ? overlay.fileResults
+                : [{ id: "__hint__", icon: "󰍉", label: "No matching files..." }];
+        }
+
         const node = currentNode();
         const items = node.items || [];
         const ql = q.toLowerCase();
@@ -97,12 +177,24 @@ PanelWindow {
 
     function activateItem(it) {
         if (overlay.aiPrefixActive || (it && it.id === "__ai__")) {
-            const q = overlay.query.trim();
+            const q = overlay.trimmedQuery;
             overlay.open = false;
             overlay.askAiRequested(q);
             return;
         }
-        if (!it) return;
+        if (it && it.id === "__calc__") {
+            if (it.value) {
+                Quickshell.execDetached(["bash", "-lc", "printf %s " + JSON.stringify(it.value) + " | wl-copy && notify-send -a Obuntu 'Calculator' " + JSON.stringify("Copied: " + it.value)]);
+                overlay.open = false;
+            }
+            return;
+        }
+        if (it && it.id === "__file__" && it.filepath) {
+            overlay.open = false;
+            Quickshell.execDetached(["xdg-open", it.filepath]);
+            return;
+        }
+        if (!it || it.id === "__hint__") return;
         if (it.submenu && overlay.menuData[it.submenu]) {
             overlay.currentMenuId = it.submenu;
             overlay.query = "";
@@ -117,6 +209,7 @@ PanelWindow {
         const node = currentNode();
         if (overlay.query.length > 0) {
             overlay.query = "";
+            overlay.fileResults = [];
             overlay.selectedIndex = 0;
         } else if (node.parent) {
             overlay.currentMenuId = node.parent;
@@ -134,12 +227,12 @@ PanelWindow {
     // Crisp Omarchy Quattro obsidian card (thin 1px border, sharp 2px radius)
     Rectangle {
         id: card
-        width: 340
+        width: overlay.filePrefixActive ? 460 : 350
         height: Math.min(540, 88 + Math.max(1, filteredItems().length) * 40)
         anchors.centerIn: parent
         radius: 2
         color: overlay.theme.bg
-        border.color: overlay.aiPrefixActive ? overlay.theme.cyan : overlay.theme.border
+        border.color: overlay.aiPrefixActive ? overlay.theme.cyan : (overlay.calcPrefixActive ? overlay.theme.green : overlay.theme.border)
         border.width: 1
 
         MouseArea { anchors.fill: parent }
@@ -175,6 +268,9 @@ PanelWindow {
                     onTextChanged: {
                         overlay.query = text;
                         overlay.selectedIndex = 0;
+                        if (text.trim().startsWith("/")) {
+                            fileSearchDebounce.restart();
+                        }
                     }
                     Keys.onEscapePressed: overlay.open = false
                     Keys.onBackspacePressed: event => {
@@ -272,10 +368,10 @@ PanelWindow {
                 }
             }
 
-            // Ultra-subtle footer hint for inline AI
+            // Ultra-subtle footer hint for inline tools
             Text {
                 Layout.fillWidth: true
-                text: "? ask AI   ! cmd   Super+A overlay"
+                text: "? ai   ! cmd   = calc   / files"
                 color: overlay.theme.muted
                 font.family: "JetBrains Mono"
                 font.pixelSize: 10

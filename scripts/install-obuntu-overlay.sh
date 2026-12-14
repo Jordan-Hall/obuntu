@@ -102,6 +102,7 @@ apt-get install -y --no-install-recommends \
   power-profiles-daemon brightnessctl playerctl upower pciutils usbutils \
   systemd-zram-generator systemd-oomd \
   libnotify-bin xdg-utils polkitd dbus-user-session libglib2.0-bin \
+  gnome-keyring libpam-gnome-keyring bubblewrap \
   git gh build-essential python3 python3-yaml python3-venv curl ca-certificates gnupg podman
 
 echo "[obuntu 4/7] Auto-detecting & installing official Ubuntu GPU/hardware drivers (NVIDIA/AMD/Intel)..."
@@ -122,6 +123,13 @@ chmod 0600 /etc/netplan/01-network-manager-all.yaml
 echo "[obuntu 5/7] Deploying clean Obuntu FHS overlay & applying adaptive hardware tuning..."
 cp -a "${OVERLAY_SRC}/." /
 chmod 0755 /usr/local/bin/obuntu* /usr/local/lib/obuntu/*.sh /etc/grub.d/41_obuntu_snapshots
+fc-cache -f /usr/local/share/fonts 2>/dev/null || true
+
+# Unlock headless secret-service keyring on greetd login (Wi-Fi / Chrome / VS Code / Git credentials)
+if [[ -f /etc/pam.d/greetd ]] && ! grep -q "pam_gnome_keyring.so" /etc/pam.d/greetd; then
+  printf '\n-auth      optional     pam_gnome_keyring.so\n-session   optional     pam_gnome_keyring.so auto_start\n' >> /etc/pam.d/greetd
+fi
+
 /usr/local/bin/obuntu-hardware-tune apply || true
 /usr/local/bin/obuntu-recovery setup-btrfs || true
 
