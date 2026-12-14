@@ -260,6 +260,16 @@ fi
 echo "[obuntu-customize] Installing selected official Ubuntu packages..."
 apt-get install -y --no-install-recommends "${PKGS[@]}"
 
+# Ensure at least one native Wayland browser is available if DESKTOP=1 and none installed yet
+if [[ "$OPT_DESKTOP" -eq 1 ]] && ! command -v brave-browser >/dev/null 2>&1 && ! command -v firefox >/dev/null 2>&1 && ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
+  if curl -fsSL --connect-timeout 8 https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+       -o /usr/share/keyrings/brave-browser-archive-keyring.gpg 2>/dev/null; then
+    echo 'deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main' \
+      > /etc/apt/sources.list.d/brave-browser-release.list
+    apt-get update -qq && apt-get install -y --no-install-recommends brave-browser || true
+  fi
+fi
+
 # 4. Deploy Obuntu overlay cleanly & apply selected modules
 cp -a "${OVERLAY_SRC}/." /
 chmod 0755 /usr/local/bin/obuntu* /usr/local/lib/obuntu/*.sh /etc/grub.d/41_obuntu_snapshots 2>/dev/null || true

@@ -105,6 +105,16 @@ apt-get install -y --no-install-recommends \
   gnome-keyring libpam-gnome-keyring bubblewrap \
   git gh build-essential python3 python3-yaml python3-venv curl ca-certificates gnupg podman
 
+# Install Brave Browser (official signed APT repo — amd64+arm64 .deb, native Wayland + WebApps, zero Snap chroot hang)
+if ! command -v brave-browser >/dev/null 2>&1; then
+  if curl -fsSL --connect-timeout 8 https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+       -o /usr/share/keyrings/brave-browser-archive-keyring.gpg 2>/dev/null; then
+    echo 'deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main' \
+      > /etc/apt/sources.list.d/brave-browser-release.list
+    apt-get update -qq && apt-get install -y --no-install-recommends brave-browser || true
+  fi
+fi
+
 echo "[obuntu 4/7] Auto-detecting & installing official Ubuntu GPU/hardware drivers (NVIDIA/AMD/Intel)..."
 # Run ubuntu-drivers install on bare metal / VMs (skip inside Docker containers)
 if [[ ! -f /.dockerenv ]] && ! grep -qa container= /proc/1/environ 2>/dev/null; then

@@ -14,7 +14,37 @@ case "$act" in
   updates)  exec obuntu-update --interactive ;;
   firewall) obuntu_term_run "UFW Firewall" bash -lc "sudo ufw status verbose; read -rp 'Press Enter...'" ;;
   fde)      obuntu_term_run "LUKS2 & Secure Boot" bash -lc "echo '=== Secure Boot ==='; mokutil --sb-state 2>/dev/null || echo 'mokutil unavailable'; echo; echo '=== LUKS2 / Block Devices ==='; lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINT,SIZE; read -rp 'Press Enter...'" ;;
-  tpm)      obuntu_term_run "TPM2 Security" bash -lc "echo '=== TPM2 Hardware & Cryptenroll ==='; systemd-cryptenroll --tpm2-device=list 2>/dev/null || ls -la /dev/tpm* 2>/dev/null || echo 'No TPM2 device detected'; read -rp 'Press Enter...'" ;;
+  tpm)      obuntu_term_run "TPM2 Auto-Unlock (LUKS2 + Secure Boot)" bash -lc '
+    echo "=== TPM 2.0 Hardware & LUKS2 Auto-Unlock (PCR 0+7 Secure Boot bound) ==="
+    systemd-cryptenroll --tpm2-device=list 2>/dev/null || ls -la /dev/tpm* 2>/dev/null || echo "No TPM2 device detected"
+    echo
+    luks_dev="$(lsblk -pnro NAME,FSTYPE 2>/dev/null | awk "\$2==\"crypto_LUKS\"{print \$1; exit}")"
+    if [[ -n "$luks_dev" ]]; then
+      echo "Detected LUKS2 device: ${luks_dev}"
+      sudo cryptsetup luksDump "$luks_dev" 2>/dev/null | grep -E "systemd-tpm2|Keyslots:" | head -n 8 || true
+      echo
+      echo "Actions: [e] Enroll TPM 2.0 auto-unlock (PCR 0+7, keeps passphrase backup)  [w] Wipe TPM2 slot  [Enter] Close"
+      read -rn1 -p "Choice: " ch; echo; echo
+      case "$ch" in
+        e|E)
+          sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+7 "$luks_dev"
+          if [[ -f /etc/crypttab ]] && ! grep -q "tpm2-device=auto" /etc/crypttab; then
+            sudo cp -a /etc/crypttab /etc/crypttab.obuntu-bak
+            sudo sed -i "s/luks/luks,tpm2-device=auto/" /etc/crypttab
+          fi
+          sudo update-initramfs -u
+          echo "TPM 2.0 auto-unlock enrolled cleanly! Reboot to test (passphrase still works as recovery)."
+          ;;
+        w|W)
+          sudo systemd-cryptenroll --wipe-slot=tpm2 "$luks_dev"
+          echo "TPM 2.0 keyslot wiped (passphrase unlock only)."
+          ;;
+      esac
+    else
+      echo "No LUKS2 encrypted partition detected on this system."
+    fi
+    echo; read -rp "Press Enter..."
+  ' ;;
   ssh)      obuntu_term_run "SSH Security" bash -lc '
     echo "=== SSH Keys & Server Status ==="
     ls -la ~/.ssh/*.pub 2>/dev/null || echo "No SSH public keys yet. Generate: ssh-keygen -t ed25519"

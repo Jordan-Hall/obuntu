@@ -5,13 +5,14 @@ set -euo pipefail
 target="${1:-}"
 case "$target" in
   browser)
-    for b in chromium google-chrome firefox brave-browser; do
+    for b in brave-browser chromium google-chrome firefox; do
       command -v "$b" >/dev/null 2>&1 && exec "$b"
     done
     exec xdg-open https://ubuntu.com
     ;;
   browser-private)
-    if command -v chromium >/dev/null 2>&1; then exec chromium --incognito
+    if command -v brave-browser >/dev/null 2>&1; then exec brave-browser --incognito
+    elif command -v chromium >/dev/null 2>&1; then exec chromium --incognito
     elif command -v google-chrome >/dev/null 2>&1; then exec google-chrome --incognito
     elif command -v firefox >/dev/null 2>&1; then exec firefox --private-window
     fi
@@ -23,8 +24,8 @@ case "$target" in
     ;;
   files)
     if command -v thunar >/dev/null 2>&1; then exec thunar
-    elif command -v yazi >/dev/null 2>&1; then exec foot -e yazi
-    else exec foot
+    elif command -v yazi >/dev/null 2>&1; then exec footclient -e yazi || foot -e yazi
+    else exec footclient || foot
     fi
     ;;
   *)
