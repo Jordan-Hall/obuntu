@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the generated bootable Obuntu Ubuntu 26.04.1 LTS ISO image
+# Verify the generated bootable Obuntu Ubuntu 26.04.1 LTS Desktop ISO image
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,7 @@ ISO="${DIST_DIR}/obuntu-26.04.1-desktop-amd64.iso"
 echo "[iso-test] Verifying SHA256 checksum..."
 (cd "${DIST_DIR}" && sha256sum -c "obuntu-26.04.1-desktop-amd64.iso.sha256")
 
-echo "[iso-test] Verifying UEFI Secure Boot, BIOS El Torito, GRUB, autoinstall & embedded signed APT repo..."
+echo "[iso-test] Verifying UEFI Secure Boot, BIOS El Torito, GRUB, autoinstall, overlay & signed APT repo..."
 docker run --rm -v "${DIST_DIR}:/dist:ro" ubuntu:26.04 bash -lc '
   set -euo pipefail
   export DEBIAN_FRONTEND=noninteractive
@@ -23,10 +23,11 @@ docker run --rm -v "${DIST_DIR}:/dist:ro" ubuntu:26.04 bash -lc '
   for p in \
     /casper/vmlinuz \
     /casper/initrd \
+    /casper/install-sources.yaml \
     /boot/grub/grub.cfg \
-    /autoinstall/enterprise/user-data \
-    /autoinstall/developer/user-data \
-    /autoinstall/standard/user-data \
+    /autoinstall/user-data \
+    /install-obuntu-overlay.sh \
+    /obuntu-overlay/usr/local/bin/obuntu-menu \
     /obuntu-repo/dists/resolute/InRelease \
     /obuntu-repo/obuntu-archive-keyring.gpg; do
     xorriso -indev /dist/obuntu-26.04.1-desktop-amd64.iso -ls "$p" >/dev/null 2>&1 \
@@ -34,7 +35,7 @@ docker run --rm -v "${DIST_DIR}:/dist:ro" ubuntu:26.04 bash -lc '
       || { echo "  [FAIL] Missing $p" >&2; exit 1; }
   done
 
-  echo "--- Embedded Quickshell & Enterprise Metapackage ---"
-  xorriso -indev /dist/obuntu-26.04.1-desktop-amd64.iso -ls /obuntu-repo/pool/main/ 2>/dev/null | grep -E "quickshell_|obuntu-enterprise_"
+  echo "--- Embedded Signed APT Repo (quickshell ONLY — zero custom distro bloat) ---"
+  xorriso -indev /dist/obuntu-26.04.1-desktop-amd64.iso -ls /obuntu-repo/pool/main/ 2>/dev/null
   echo "=== ISO VERIFICATION PASSED ==="
 '

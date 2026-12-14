@@ -1,14 +1,11 @@
-.PHONY: all quickshell debs repo iso test clean
+.PHONY: all quickshell repo iso test clean
 
-all: quickshell debs repo iso test
+all: quickshell repo iso test
 
 quickshell:
 	./scripts/build-quickshell-deb.sh
 
-debs:
-	./scripts/build-debs.sh
-
-repo: debs
+repo:
 	./scripts/build-apt-repo.sh
 
 iso: repo

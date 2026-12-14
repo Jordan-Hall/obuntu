@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Omarchy Quick Actions Palette (Super + Ctrl + Alt + Space)
+set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+pick() {
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v fuzzel >/dev/null 2>&1; then
+    fuzzel --dmenu --prompt="⚡ Quick Actions ❯ " --width=60 --lines=16
+  elif command -v fzf >/dev/null 2>&1; then
+    fzf --prompt="Quick Actions > " --height=60% --reverse
+  else
+    cat
+  fi
+}
+
+choice="$(printf '%s\n' \
+  "✦   AI Diagnostics & CE+ Health Triage       [Super+Ctrl+Alt+D]" \
+  "🛡️  Security & Hardening Hub                 [Super+Ctrl+Alt+K]" \
+  "⚙️  Omarchy Setup Hub (Net/Audio/BT/FIDO2)   [Super+Ctrl+Alt+S]" \
+  "⬆️  Instant Security Patch Check & Apply     [Super+Ctrl+Alt+U]" \
+  "🔍  Qualys Cloud Agent Readiness Check" \
+  "🎤  Toggle Local Voice Dictation             [Alt+Space]" \
+  "🎨  Cycle Next Theme Immediately             [Super+Ctrl+Alt+T]" \
+  "🌙  Toggle Night-Light                       [Super+Ctrl+Alt+N]" \
+  "🔕  Toggle Presentation / DND Mode           [Super+Ctrl+Alt+P]" \
+  "📋  Wipe Clipboard Immediately (CE+)         [Super+Ctrl+Alt+W]" \
+  "📸  Screenshot Region + Annotate             [Print]" \
+  "🔤  Local Offline OCR -> Clipboard           [Super+Ctrl+Print]" \
+  "🎥  Start / Stop Screen Recording            [Alt+Print]" \
+  "🔒  Lock Screen Immediately                  [Super+Ctrl+L]" \
+  "🔄  Snapshot Current Desktop Config" \
+  | pick)" || exit 0
+
+case "$choice" in
+  *"AI Diagnostics"*)   exec obuntu-diag --interactive ;;
+  *"Security"*)         exec obuntu-security ;;
+  *"Setup Hub"*)        exec obuntu-setup ;;
+  *"Instant Security"*) exec obuntu-update --now ;;
+  *"Qualys"*)           obuntu_term_run "Qualys Readiness" bash -lc "obuntu-qualys-check; read -rp 'Press Enter...'" ;;
+  *"Dictation"*)        exec obuntu-dictate toggle ;;
+  *"Cycle Next"*)       exec obuntu-theme-set --cycle ;;
+  *"Night-Light"*)      exec obuntu-toggle nightlight ;;
+  *"Presentation"*)     exec obuntu-toggle presentation ;;
+  *"Clipboard"*)        exec obuntu-clipboard wipe ;;
+  *"Screenshot"*)       exec obuntu-capture region ;;
+  *"OCR"*)              exec obuntu-capture ocr ;;
+  *"Recording"*)        exec obuntu-capture record ;;
+  *"Lock Screen"*)      exec hyprlock ;;
+  *"Snapshot"*)         exec obuntu-recovery snapshot "quick-$(date +%Y%m%d-%H%M%S)" ;;
+esac

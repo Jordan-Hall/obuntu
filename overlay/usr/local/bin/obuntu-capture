@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Obuntu Capture, Screen Recording (4 modes), Colour Picker, Local OCR & QR Scanner
+set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+CAP_DIR="${XDG_PICTURES_DIR:-$HOME/Pictures}/Obuntu-Captures"
+REC_PID="/tmp/obuntu-recorder.pid"
+mkdir -p "$CAP_DIR"
+
+ts="$(date +%Y%m%d-%H%M%S)"
+mode="${1:-region}"
+
+case "$mode" in
+  region)
+    geom="$(slurp)" || exit 0
+    file="${CAP_DIR}/shot-${ts}.png"
+    grim -g "$geom" "$file"
+    wl-copy < "$file" || true
+    obuntu_notify "Screenshot Captured" "Saved & copied: $(basename "$file")"
+    ;;
+  monitor)
+    file="${CAP_DIR}/monitor-${ts}.png"
+    grim "$file"
+    wl-copy < "$file" || true
+    obuntu_notify "Monitor Captured" "Saved & copied: $(basename "$file")"
+    ;;
+  window)
+    geom="$(hyprctl activewindow -j | jq -r '"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')"
+    file="${CAP_DIR}/window-${ts}.png"
+    grim -g "$geom" "$file"
+    wl-copy < "$file" || true
+    obuntu_notify "Window Captured" "Saved & copied: $(basename "$file")"
+    ;;
+  record|record-no-audio)
+    if [[ -f "$REC_PID" ]] && kill -0 "$(cat "$REC_PID")" 2>/dev/null; then
+      kill -INT "$(cat "$REC_PID")" 2>/dev/null || true
+      rm -f "$REC_PID"
+      obuntu_notify "Screen Recording" "Recording stopped and saved to ${CAP_DIR}"
+    else
+      geom="$(slurp)" || exit 0
+      out="${CAP_DIR}/rec-${ts}.mp4"
+      if [[ "$mode" == "record-no-audio" ]]; then
+        nohup wf-recorder -g "$geom" -f "$out" >/tmp/obuntu-rec.log 2>&1 &
+      else
+        nohup wf-recorder -g "$geom" --audio -f "$out" >/tmp/obuntu-rec.log 2>&1 &
+      fi
+      echo $! > "$REC_PID"
+      obuntu_notify "Screen Recording" "Recording started (Alt+Print to stop)"
+    fi
+    ;;
+  color)
+    col="$(hyprpicker -a 2>/dev/null || true)"
+    [[ -n "$col" ]] && obuntu_notify "Colour Picked" "${col} copied to clipboard"
+    ;;
+  ocr)
+    geom="$(slurp)" || exit 0
+    tmp="$(mktemp /tmp/obuntu-ocr-XXXXXX.png)"
+    grim -g "$geom" "$tmp"
+    text="$(tesseract "$tmp" stdout -l eng --psm 6 2>/dev/null || true)"
+    rm -f "$tmp"
+    printf '%s' "$text" | wl-copy || true
+    obuntu_notify "Local OCR Complete" "Extracted ${#text} chars locally to clipboard"
+    ;;
+  qr)
+    geom="$(slurp)" || exit 0
+    tmp="$(mktemp /tmp/obuntu-qr-XXXXXX.png)"
+    grim -g "$geom" "$tmp"
+    text="$(zbarimg --raw -q "$tmp" 2>/dev/null || true)"
+    rm -f "$tmp"
+    if [[ -n "$text" ]]; then
+      printf '%s' "$text" | wl-copy || true
+      obuntu_notify "QR Code Decoded" "Copied to clipboard: ${text:0:80}"
+    else
+      obuntu_notify "QR Code" "No QR code detected in selection"
+    fi
+    ;;
+  purge)
+    rm -rf "${CAP_DIR:?}/"*
+    obuntu_notify "Captures Purged" "Cleared ${CAP_DIR} (CE+ hygiene)"
+    ;;
+  *)
+    echo "Usage: obuntu-capture {region|monitor|window|record|record-no-audio|color|ocr|qr|purge}"
+    ;;
+esac

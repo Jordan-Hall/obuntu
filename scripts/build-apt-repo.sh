@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Generate a GPG-signed APT repository (Ubuntu 26.04 resolute) from build/debs/
-# Supports persistent CI signing via OBUNTU_GPG_PRIVATE_KEY (base64 or armored PGP)
-# so GitHub Pages upstream updates match the exact keyring embedded in the ISO.
+# Generate a GPG-signed APT repository (Ubuntu 26.04 resolute) shipping ONLY quickshell
+# (all other software comes straight from official Ubuntu 26.04 LTS repos for Qualys & CE+)
+# plus a signed overlay tarball for instant upstream config updates.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,7 +11,9 @@ KEY_DIR="${ROOT_DIR}/build/gpg"
 
 mkdir -p "${REPO_DIR}" "${KEY_DIR}"
 
-# Pass optional CI signing key via a temp file inside KEY_DIR (never in git)
+# Package latest pure-config overlay tarball for instant upstream sync
+tar -czf "${REPO_DIR}/obuntu-overlay.tar.gz" -C "${ROOT_DIR}" overlay
+
 if [[ -n "${OBUNTU_GPG_PRIVATE_KEY:-}" ]]; then
   printf '%s\n' "${OBUNTU_GPG_PRIVATE_KEY}" > "${KEY_DIR}/ci-signing.key"
   chmod 0600 "${KEY_DIR}/ci-signing.key"
@@ -51,10 +53,11 @@ EOF
 
     gpg --armor --export "security@obuntu.local" > /repo/obuntu-archive-keyring.asc
     gpg --export "security@obuntu.local" > /repo/obuntu-archive-keyring.gpg
+    gpg --batch --yes --default-key "security@obuntu.local" --detach-sign --armor -o /repo/obuntu-overlay.tar.gz.asc /repo/obuntu-overlay.tar.gz
 
     rm -rf /repo/pool /repo/dists
     mkdir -p /repo/pool/main /repo/dists/resolute/main/binary-amd64
-    cp -a /debs/*.deb /repo/pool/main/
+    cp -a /debs/quickshell_*.deb /repo/pool/main/
 
     cd /repo
     apt-ftparchive packages pool/main > dists/resolute/main/binary-amd64/Packages
@@ -68,7 +71,7 @@ APT::FTPArchive::Release {
   Codename "resolute";
   Architectures "amd64";
   Components "main";
-  Description "Obuntu Signed Upstream APT Repository for Official Ubuntu 26.04 LTS";
+  Description "Obuntu Signed Upstream APT Repository (Quickshell for Official Ubuntu 26.04 LTS)";
 };
 EOF
 
@@ -78,26 +81,19 @@ EOF
 
     cat > /repo/index.html <<HTML
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Obuntu Signed APT Repository (Ubuntu 26.04 LTS)</title>
+<html lang="en"><head><meta charset="utf-8"><title>Obuntu Signed Upstream APT Repository (Ubuntu 26.04 LTS)</title>
 <style>body{font-family:system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem;background:#0f172a;color:#f1f5f9}
 code,pre{background:#1e293b;padding:.2rem .4rem;border-radius:6px;color:#38bdf8}pre{padding:1rem;overflow-x:auto}a{color:#22c55e}</style>
 </head><body>
-<h1>Obuntu Signed Upstream APT Repository</h1>
-<p>Official Ubuntu 26.04 LTS (<code>resolute</code>) Omarchy overlay &amp; Cyber Essentials Plus instant-update repository.</p>
-<pre>sudo install -d /etc/apt/keyrings
-curl -fsSL https://jordan-hall.github.io/obuntu/obuntu-archive-keyring.gpg | sudo tee /etc/apt/keyrings/obuntu-archive-keyring.gpg &gt;/dev/null
-cat &lt;&lt;EOF | sudo tee /etc/apt/sources.list.d/obuntu-upstream.sources
-Types: deb
-URIs: https://jordan-hall.github.io/obuntu
-Suites: resolute
-Components: main
-Signed-By: /etc/apt/keyrings/obuntu-archive-keyring.gpg
-EOF
-sudo apt update &amp;&amp; sudo apt install -y obuntu-enterprise</pre>
-<p>Files: <a href="obuntu-archive-keyring.gpg">obuntu-archive-keyring.gpg</a> | <a href="dists/resolute/InRelease">InRelease</a></p>
+<h1>Obuntu — Official Ubuntu 26.04 LTS + Omarchy Overlay</h1>
+<p>100% genuine official Ubuntu 26.04 LTS (<code>resolute</code>) packages for Qualys Cloud Agent &amp; Cyber Essentials Plus compliance. This signed repository provides upstream <code>quickshell</code> builds and the GPG-signed Obuntu config overlay.</p>
+<pre>git clone https://github.com/Jordan-Hall/obuntu.git
+cd obuntu
+sudo ./scripts/install-obuntu-overlay.sh</pre>
+<p>Files: <a href="obuntu-archive-keyring.gpg">obuntu-archive-keyring.gpg</a> | <a href="dists/resolute/InRelease">InRelease</a> | <a href="obuntu-overlay.tar.gz">obuntu-overlay.tar.gz</a></p>
 </body></html>
 HTML
 
-    echo "[apt-repo] Signed APT repository generated in /repo"
-    ls -la /repo/dists/resolute/
+    echo "[apt-repo] Signed minimal APT repository (quickshell + signed overlay) generated in /repo"
+    ls -la /repo/pool/main/ /repo/dists/resolute/
   '

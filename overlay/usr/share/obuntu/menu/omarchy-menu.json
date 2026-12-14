@@ -1,0 +1,341 @@
+{
+  "rootLabel": "Go...",
+  "menus": {
+    "root": {
+      "title": "Go...",
+      "items": [
+        {"id": "apps",       "icon": "󰀻", "label": "Apps",       "action": "obuntu-menu apps"},
+        {"id": "appearance", "icon": "󰏘", "label": "Appearance", "submenu": "appearance"},
+        {"id": "trigger",    "icon": "󱓞", "label": "Trigger",    "submenu": "trigger"},
+        {"id": "setup",      "icon": "󰒓", "label": "Setup",      "submenu": "setup"},
+        {"id": "install",    "icon": "󰆓", "label": "Install",    "submenu": "install"},
+        {"id": "remove",     "icon": "󰆴", "label": "Remove",     "submenu": "remove"},
+        {"id": "update",     "icon": "󰚰", "label": "Update",     "submenu": "update"},
+        {"id": "learn",      "icon": "󰧑", "label": "Learn",      "submenu": "learn"},
+        {"id": "system",     "icon": "󰐥", "label": "System",     "submenu": "system"}
+      ]
+    },
+    "appearance": {
+      "title": "Appearance...",
+      "parent": "root",
+      "items": [
+        {"id": "theme",       "icon": "󰏘", "label": "Theme (16 Themes)",   "action": "obuntu-menu themes"},
+        {"id": "theme_cycle", "icon": "󰑓", "label": "Cycle Next Theme",    "action": "obuntu-theme-set --cycle"},
+        {"id": "theme_back",  "icon": "󰕌", "label": "Rollback Theme",      "action": "obuntu-theme-set --rollback"},
+        {"id": "gaps",        "icon": "󰕮", "label": "Window Gaps Toggle",  "action": "obuntu-toggle gaps"},
+        {"id": "opacity",     "icon": "󰂵", "label": "Window Opacity",      "action": "obuntu-toggle opacity"},
+        {"id": "animations",  "icon": "󰁨", "label": "Animations Toggle",   "action": "obuntu-toggle animations"},
+        {"id": "layout",      "icon": "󰙀", "label": "Cycle Layout",        "action": "obuntu-toggle layout"}
+      ]
+    },
+    "trigger": {
+      "title": "Trigger...",
+      "parent": "root",
+      "items": [
+        {"id": "quick",       "icon": "⚡", "label": "Quick Actions",          "action": "obuntu-quick-actions"},
+        {"id": "ai_diag",     "icon": "✦", "label": "AI & CE+ Diagnostics",   "action": "obuntu-diag --interactive"},
+        {"id": "dictate",     "icon": "󰍬", "label": "AI Voice Dictation",     "action": "obuntu-dictate toggle"},
+        {"id": "ai_agents",   "icon": "󰚩", "label": "AI Agents & Usage",      "action": "obuntu-ai panel"},
+        {"id": "tailscale",   "icon": "󰖂", "label": "Tailscale & Taildrop",   "action": "obuntu-tailscale menu"},
+        {"id": "toggle",      "icon": "󰔡", "label": "Toggle",                 "submenu": "trigger.toggle"},
+        {"id": "capture",     "icon": "󰄀", "label": "Capture",                "submenu": "trigger.capture"},
+        {"id": "share",       "icon": "󰤇", "label": "Share (Taildrop / QR)",  "action": "obuntu-share"},
+        {"id": "clipboard",   "icon": "󰅌", "label": "Clipboard History",      "action": "obuntu-clipboard pick"},
+        {"id": "emoji",       "icon": "󰞅", "label": "Emoji",                  "action": "obuntu-menu emoji"},
+        {"id": "reminder",    "icon": "󰃰", "label": "Reminder",               "submenu": "trigger.reminder"},
+        {"id": "transcode",   "icon": "󰕧", "label": "Transcode Media",        "action": "obuntu-transcode"},
+        {"id": "hardware",    "icon": "󰍛", "label": "Hardware",               "submenu": "trigger.hardware"},
+        {"id": "speedtest",   "icon": "󰓅", "label": "Speed Test",             "submenu": "trigger.speedtest"}
+      ]
+    },
+    "trigger.toggle": {
+      "title": "Toggle...",
+      "parent": "trigger",
+      "items": [
+        {"id": "nightlight",  "icon": "󰖔", "label": "Nightlight",             "action": "obuntu-toggle nightlight"},
+        {"id": "dnd",         "icon": "󰂛", "label": "Silence Notifications",  "action": "obuntu-toggle presentation"},
+        {"id": "gaps",        "icon": "󰕮", "label": "Window Gaps",            "action": "obuntu-toggle gaps"},
+        {"id": "animations",  "icon": "󰁨", "label": "Animations",             "action": "obuntu-toggle animations"},
+        {"id": "opacity",     "icon": "󰂵", "label": "Inactive Opacity",       "action": "obuntu-toggle opacity"},
+        {"id": "clip_wipe",   "icon": "󰃢", "label": "Wipe Clipboard (CE+)",   "action": "obuntu-clipboard wipe"}
+      ]
+    },
+    "trigger.capture": {
+      "title": "Capture...",
+      "parent": "trigger",
+      "items": [
+        {"id": "shot_region", "icon": "󰹑", "label": "Screenshot (Region)",                  "action": "obuntu-capture region"},
+        {"id": "shot_mon",    "icon": "󰍹", "label": "Screenshot (Monitor)",                 "action": "obuntu-capture monitor"},
+        {"id": "shot_win",    "icon": "󰖯", "label": "Screenshot (Window)",                  "action": "obuntu-capture window"},
+        {"id": "rec_toggle",  "icon": "󰑋", "label": "Screenrecord (Desktop + Mic)",         "action": "obuntu-capture record"},
+        {"id": "rec_noaud",   "icon": "󰕧", "label": "Screenrecord (No Audio)",              "action": "obuntu-capture record-no-audio"},
+        {"id": "ocr",         "icon": "󰗊", "label": "Text (Local OCR -> Clipboard)",        "action": "obuntu-capture ocr"},
+        {"id": "qr",          "icon": "󰐲", "label": "QR Code (Scan -> Clipboard)",          "action": "obuntu-capture qr"},
+        {"id": "color",       "icon": "󰈊", "label": "Color Picker",                         "action": "obuntu-capture color"},
+        {"id": "purge",       "icon": "󰃢", "label": "Purge Retained Captures (CE+)",        "action": "obuntu-capture purge"}
+      ]
+    },
+    "trigger.reminder": {
+      "title": "Reminder...",
+      "parent": "trigger",
+      "items": [
+        {"id": "rem_set",     "icon": "󰃰", "label": "Set one",  "action": "obuntu-reminder set"},
+        {"id": "rem_show",    "icon": "󰋼", "label": "Show all", "action": "obuntu-reminder show"},
+        {"id": "rem_clear",   "icon": "󰆴", "label": "Clear",    "action": "obuntu-reminder clear"}
+      ]
+    },
+    "trigger.hardware": {
+      "title": "Hardware...",
+      "parent": "trigger",
+      "items": [
+        {"id": "hw_gpu",      "icon": "󰢮", "label": "GPU & Driver Status",    "action": "obuntu-setup gpu"},
+        {"id": "hw_disp",     "icon": "󰍹", "label": "Displays & Scaling",     "action": "obuntu-setup display"},
+        {"id": "hw_audio",    "icon": "󰕾", "label": "Audio (PipeWire)",       "action": "obuntu-setup audio"},
+        {"id": "hw_bt",       "icon": "󰂯", "label": "Bluetooth Devices",      "action": "obuntu-setup bluetooth"},
+        {"id": "hw_power",    "icon": "󰁹", "label": "Battery & Power",        "action": "obuntu-setup power"},
+        {"id": "hw_disks",    "icon": "󰋊", "label": "Disks & LUKS2",          "action": "obuntu-security fde"}
+      ]
+    },
+    "trigger.speedtest": {
+      "title": "Speed Test...",
+      "parent": "trigger",
+      "items": [
+        {"id": "spd_net",     "icon": "󰖟", "label": "Network Speed Test", "action": "obuntu-speedtest network"},
+        {"id": "spd_disk",    "icon": "󰋊", "label": "Disk Speed Test",    "action": "obuntu-speedtest disk"}
+      ]
+    },
+    "setup": {
+      "title": "Setup...",
+      "parent": "root",
+      "items": [
+        {"id": "defaults",    "icon": "★", "label": "Defaults",  "submenu": "setup.defaults"},
+        {"id": "plugins",     "icon": "󰐱", "label": "Plugins",   "action": "obuntu-setup plugins"},
+        {"id": "security",    "icon": "󰌋", "label": "Security",  "submenu": "setup.security"},
+        {"id": "git",         "icon": "󰊤", "label": "Git",       "action": "obuntu-setup git"},
+        {"id": "config",      "icon": "󰒓", "label": "Config",    "submenu": "setup.config"},
+        {"id": "keyboard",    "icon": "󰌌", "label": "Keyboard",  "submenu": "setup.keyboard"},
+        {"id": "input",       "icon": "󰍽", "label": "Input",     "action": "obuntu-setup input"},
+        {"id": "region",      "icon": "󰗊", "label": "Region",    "submenu": "setup.region"},
+        {"id": "network",     "icon": "󰛳", "label": "Network",   "submenu": "setup.network"}
+      ]
+    },
+    "setup.defaults": {
+      "title": "Defaults...",
+      "parent": "setup",
+      "items": [
+        {"id": "def_profile", "icon": "󰒓", "label": "Profile (Enterprise / Dev / Standard)", "action": "obuntu-setup profile"},
+        {"id": "def_dict",    "icon": "󰍬", "label": "AI Dictation (Whisper / Voxtype)",      "action": "obuntu-dictate setup"},
+        {"id": "def_ai",      "icon": "✦", "label": "AI Policy & Local LLM",                 "action": "obuntu-setup ai-policy"},
+        {"id": "def_power",   "icon": "󰁹", "label": "Power Profile",                         "action": "obuntu-setup power"},
+        {"id": "def_audio",   "icon": "󰕾", "label": "Audio Output & Input",                  "action": "obuntu-setup audio"},
+        {"id": "def_bt",      "icon": "󰂯", "label": "Bluetooth",                             "action": "obuntu-setup bluetooth"},
+        {"id": "def_disp",    "icon": "󰍹", "label": "Displays",                              "action": "obuntu-setup display"}
+      ]
+    },
+    "setup.security": {
+      "title": "Security...",
+      "parent": "setup",
+      "items": [
+        {"id": "sec_ceplus",  "icon": "󰒃", "label": "Cyber Essentials Plus Audit",    "action": "obuntu-security audit"},
+        {"id": "sec_ai",      "icon": "✦", "label": "AI Security Diagnostics",        "action": "obuntu-diag --interactive"},
+        {"id": "sec_evid",    "icon": "󰈙", "label": "Export CE+ Assessor Evidence",   "action": "obuntu-security evidence"},
+        {"id": "sec_qualys",  "icon": "󰍉", "label": "Qualys Cloud Agent Setup",       "action": "obuntu-setup qualys"},
+        {"id": "sec_ssh",     "icon": "󰣀", "label": "SSH (Keys / Agent / Server)",    "action": "obuntu-security ssh"},
+        {"id": "sec_fp",      "icon": "󰈷", "label": "Fingerprint (fprintd + PAM)",    "action": "obuntu-setup fingerprint"},
+        {"id": "sec_fido2",   "icon": "󰌋", "label": "Security Key (FIDO2 / YubiKey)", "action": "obuntu-setup fido2"},
+        {"id": "sec_sb",      "icon": "󰒃", "label": "Secure Boot & LUKS2 FDE",        "action": "obuntu-security fde"},
+        {"id": "sec_tpm",     "icon": "󰘚", "label": "TPM2 Auto-Unlock Status",        "action": "obuntu-security tpm"},
+        {"id": "sec_ufw",     "icon": "󰒄", "label": "Firewall (UFW Rules)",           "action": "obuntu-security firewall"},
+        {"id": "sec_aa",      "icon": "󰕥", "label": "AppArmor & Auditd",              "action": "obuntu-security apparmor"},
+        {"id": "sec_docker",  "icon": "󰡨", "label": "Sudoless Docker / Podman",       "action": "obuntu-security docker"},
+        {"id": "sec_sudo",    "icon": "󰌾", "label": "Passwordless Sudo (CE+ Check)",  "action": "obuntu-security sudo"},
+        {"id": "sec_login",   "icon": "󰍂", "label": "Passwordless Login (CE+ Check)", "action": "obuntu-security login"},
+        {"id": "sec_usb",     "icon": "󱊟", "label": "USB Storage & Clipboard Policy", "action": "obuntu-security usb"}
+      ]
+    },
+    "setup.config": {
+      "title": "Config...",
+      "parent": "setup",
+      "items": [
+        {"id": "cfg_hypr",    "icon": "󰖯", "label": "Hyprland (~/.config/hypr/user.conf)", "action": "obuntu-setup edit-hypr"},
+        {"id": "cfg_foot",    "icon": "󰆍", "label": "Foot Terminal",                       "action": "obuntu-setup edit-foot"},
+        {"id": "cfg_ai",      "icon": "✦", "label": "AI Data Boundary Policy",             "action": "obuntu-setup ai-policy"},
+        {"id": "cfg_dict",    "icon": "󰍬", "label": "Dictation Config",                    "action": "obuntu-dictate setup"}
+      ]
+    },
+    "setup.keyboard": {
+      "title": "Keyboard...",
+      "parent": "setup",
+      "items": [
+        {"id": "kb_layout",   "icon": "󰌌", "label": "Keyboard Layout (UK AltGr-safe)", "action": "obuntu-setup keyboard"},
+        {"id": "kb_binds",    "icon": "󰘳", "label": "Keybindings Reference (Super+K)", "action": "obuntu-hotkeys"},
+        {"id": "kb_edit",     "icon": "󰏫", "label": "Edit Custom Bindings",            "action": "obuntu-setup edit-hypr"}
+      ]
+    },
+    "setup.region": {
+      "title": "Region...",
+      "parent": "setup",
+      "items": [
+        {"id": "reg_tz",      "icon": "󰥔", "label": "Timezone & Clock", "action": "obuntu-setup dns"},
+        {"id": "reg_loc",     "icon": "󰗊", "label": "Locale (en_GB)",   "action": "obuntu-setup locale"}
+      ]
+    },
+    "setup.network": {
+      "title": "Network...",
+      "parent": "setup",
+      "items": [
+        {"id": "net_wifi",    "icon": "󰖩", "label": "Wi-Fi & VPN (nmtui)",    "action": "obuntu-setup network"},
+        {"id": "net_ts",      "icon": "󰖂", "label": "Tailscale Mesh VPN",     "action": "obuntu-tailscale menu"},
+        {"id": "net_dns",     "icon": "󰇖", "label": "DNS (DHCP / CF / Quad9)","action": "obuntu-setup dns-select"},
+        {"id": "net_host",    "icon": "󰒋", "label": "Hostname",               "action": "obuntu-setup hostname"},
+        {"id": "net_qr",      "icon": "󰐲", "label": "Wi-Fi QR Code",          "action": "obuntu-setup wifi-qr"}
+      ]
+    },
+    "install": {
+      "title": "Install...",
+      "parent": "root",
+      "items": [
+        {"id": "inst_pkg",    "icon": "󰏗", "label": "Package (Approved APT)", "action": "obuntu-pkg interactive-install"},
+        {"id": "inst_ai",     "icon": "󰚩", "label": "AI",                     "submenu": "install.ai"},
+        {"id": "inst_cli",    "icon": "󰆍", "label": "CLI",                    "submenu": "install.cli"},
+        {"id": "inst_svc",    "icon": "󰆦", "label": "Service",                "submenu": "install.service"},
+        {"id": "inst_dev",    "icon": "󰨞", "label": "Development",            "submenu": "install.development"},
+        {"id": "inst_ed",     "icon": "󰈙", "label": "Editor",                 "submenu": "install.editor"},
+        {"id": "inst_style",  "icon": "󰁨", "label": "Style",                  "submenu": "appearance"},
+        {"id": "inst_game",   "icon": "󰊗", "label": "Gaming",                 "submenu": "install.gaming"},
+        {"id": "inst_brw",    "icon": "󰖟", "label": "Browser",                "submenu": "install.browser"},
+        {"id": "inst_web",    "icon": "󰀻", "label": "Web App",                "action": "obuntu-webapp menu"}
+      ]
+    },
+    "install.ai": {
+      "title": "Install AI...",
+      "parent": "install",
+      "items": [
+        {"id": "ai_ollama",   "icon": "󰚩", "label": "Ollama (Local LLM Engine)",      "action": "obuntu-install-item ollama"},
+        {"id": "ai_whisper",  "icon": "󰍬", "label": "Local Whisper Voice Dictation",  "action": "obuntu-install-item whisper"},
+        {"id": "ai_claude",   "icon": "✦", "label": "Claude Code CLI",                "action": "obuntu-install-item claude-code"},
+        {"id": "ai_codex",    "icon": "✦", "label": "OpenAI Codex CLI",               "action": "obuntu-install-item codex-cli"},
+        {"id": "ai_t3",       "icon": "✦", "label": "T3 Code",                        "action": "obuntu-install-item t3-code"},
+        {"id": "ai_wa_cl",    "icon": "󰖟", "label": "Claude Web App",                 "action": "obuntu-webapp launch claude"},
+        {"id": "ai_wa_gpt",   "icon": "󰖟", "label": "ChatGPT Web App",                "action": "obuntu-webapp launch chatgpt"}
+      ]
+    },
+    "install.cli": {
+      "title": "Install CLI...",
+      "parent": "install",
+      "items": [
+        {"id": "cli_gh",      "icon": "󰊤", "label": "GitHub CLI (gh)",       "action": "obuntu-install-item gh"},
+        {"id": "cli_docker",  "icon": "󰡨", "label": "Docker Engine",         "action": "obuntu-install-item docker.io"},
+        {"id": "cli_podman",  "icon": "󰡨", "label": "Podman (Rootless)",     "action": "obuntu-install-item podman"},
+        {"id": "cli_ansible", "icon": "󰒓", "label": "Ansible",               "action": "obuntu-install-item ansible"},
+        {"id": "cli_psql",    "icon": "󰆼", "label": "PostgreSQL Client",     "action": "obuntu-install-item postgresql-client"},
+        {"id": "cli_redis",   "icon": "󰆼", "label": "Redis CLI",             "action": "obuntu-install-item redis-tools"},
+        {"id": "cli_lynis",   "icon": "󰒃", "label": "Lynis Security Audit",  "action": "obuntu-install-item lynis"}
+      ]
+    },
+    "install.service": {
+      "title": "Install Service...",
+      "parent": "install",
+      "items": [
+        {"id": "svc_ts",      "icon": "󰖂", "label": "Tailscale (Signed Official APT)", "action": "obuntu-tailscale install"},
+        {"id": "svc_qualys",  "icon": "󰒃", "label": "Qualys Cloud Agent (Guide)",      "action": "obuntu-setup qualys"},
+        {"id": "svc_kp",      "icon": "󰌋", "label": "KeePassXC Password Manager",      "action": "obuntu-install-item keepassxc"},
+        {"id": "svc_1p",      "icon": "󰌋", "label": "1Password (Official Signed APT)", "action": "obuntu-install-item 1password"},
+        {"id": "svc_remmina", "icon": "󰢹", "label": "Remmina Remote Desktop",          "action": "obuntu-install-item remmina"},
+        {"id": "svc_usb",     "icon": "󱊟", "label": "USBGuard Device Allowlist",       "action": "obuntu-install-item usbguard"},
+        {"id": "svc_aide",    "icon": "󰕥", "label": "AIDE File Integrity Monitor",     "action": "obuntu-install-item aide"},
+        {"id": "svc_m365",    "icon": "󰏆", "label": "Microsoft 365 / Teams WebApps",   "action": "obuntu-webapp install-presets"}
+      ]
+    },
+    "install.development": {
+      "title": "Install Development...",
+      "parent": "install",
+      "items": [
+        {"id": "dev_rust",    "icon": "󱘗", "label": "Rust (rustup / cargo)",   "action": "obuntu-install-item rust"},
+        {"id": "dev_dotnet",  "icon": "󰪮", "label": ".NET SDK (Ubuntu APT)",   "action": "obuntu-install-item dotnet"},
+        {"id": "dev_go",      "icon": "󰟓", "label": "Go (golang-go)",          "action": "obuntu-install-item golang-go"},
+        {"id": "dev_java",    "icon": "󰬷", "label": "Java (OpenJDK 21)",       "action": "obuntu-install-item openjdk-21-jdk"},
+        {"id": "dev_py",      "icon": "󰌠", "label": "Python venv + uv",        "action": "obuntu-install-item python-uv"},
+        {"id": "dev_mise",    "icon": "󰒓", "label": "Mise Runtime Manager",    "action": "obuntu-install-item mise"},
+        {"id": "dev_cpp",     "icon": "󰙲", "label": "C / C++ (GCC + Clang)",   "action": "obuntu-install-item clang"},
+        {"id": "dev_kvm",     "icon": "󰍹", "label": "KVM / QEMU / Virt-Mgr",   "action": "obuntu-install-item qemu-kvm"}
+      ]
+    },
+    "install.editor": {
+      "title": "Install Editor...",
+      "parent": "install",
+      "items": [
+        {"id": "ed_nvim",     "icon": "󰕷", "label": "Neovim (Pre-installed)",  "action": "obuntu-install-item neovim"},
+        {"id": "ed_helix",    "icon": "󰈙", "label": "Helix Editor",            "action": "obuntu-install-item helix"},
+        {"id": "ed_vscode",   "icon": "󰨞", "label": "VS Code (Signed MS APT)", "action": "obuntu-install-item vscode"},
+        {"id": "ed_zed",      "icon": "󰈙", "label": "Zed Editor",              "action": "obuntu-install-item zed"}
+      ]
+    },
+    "install.browser": {
+      "title": "Install Browser...",
+      "parent": "install",
+      "items": [
+        {"id": "brw_ff",      "icon": "󰈹", "label": "Firefox",                 "action": "obuntu-install-item firefox"},
+        {"id": "brw_chr",     "icon": "󰊯", "label": "Chromium",                "action": "obuntu-install-item chromium-browser"},
+        {"id": "brw_chrome",  "icon": "󰊯", "label": "Google Chrome (Signed)",  "action": "obuntu-install-item google-chrome"},
+        {"id": "brw_brave",   "icon": "󰖟", "label": "Brave (Signed APT)",      "action": "obuntu-install-item brave"}
+      ]
+    },
+    "install.gaming": {
+      "title": "Install Gaming...",
+      "parent": "install",
+      "items": [
+        {"id": "gm_steam",    "icon": "󰓓", "label": "Steam (Developer/Standard)", "action": "obuntu-install-item steam"},
+        {"id": "gm_lutris",   "icon": "󰊗", "label": "Lutris",                     "action": "obuntu-install-item lutris"}
+      ]
+    },
+    "remove": {
+      "title": "Remove...",
+      "parent": "root",
+      "items": [
+        {"id": "rem_pkg",     "icon": "󰆴", "label": "Package (APT Remove)",  "action": "obuntu-pkg interactive-remove"},
+        {"id": "rem_ts",      "icon": "󰖂", "label": "Tailscale",             "action": "obuntu-tailscale remove"},
+        {"id": "rem_wa",      "icon": "󰀻", "label": "Web App",               "action": "obuntu-webapp remove"},
+        {"id": "rem_gnome",   "icon": "󰃢", "label": "Purge Any GNOME Bloat", "action": "obuntu-security purge-gnome"}
+      ]
+    },
+    "update": {
+      "title": "Update...",
+      "parent": "root",
+      "items": [
+        {"id": "upd_all",     "icon": "󰚰", "label": "Instant Upstream & Security Update", "action": "obuntu-update --interactive"},
+        {"id": "upd_fw",      "icon": "󰘚", "label": "Firmware (fwupd)",                   "action": "obuntu-setup firmware"},
+        {"id": "upd_shell",   "icon": "󰑓", "label": "Restart Quickshell Desktop",         "action": "obuntu-shell-launcher"},
+        {"id": "upd_hypr",    "icon": "󰑓", "label": "Reload Hyprland Config",             "action": "hyprctl reload"},
+        {"id": "upd_sync",    "icon": "󰕌", "label": "Re-sync User Defaults (Safe)",       "action": "/usr/local/lib/obuntu/init-user.sh"},
+        {"id": "upd_time",    "icon": "󰥔", "label": "Sync NTP Time",                      "action": "obuntu-setup dns"}
+      ]
+    },
+    "learn": {
+      "title": "Learn...",
+      "parent": "root",
+      "items": [
+        {"id": "lrn_keys",    "icon": "󰌌", "label": "Keybindings (Super+K)",          "action": "obuntu-hotkeys"},
+        {"id": "lrn_ceplus",  "icon": "󰒃", "label": "Cyber Essentials Plus & Qualys", "action": "obuntu-setup docs-ceplus"},
+        {"id": "lrn_omarchy", "icon": "󰧑", "label": "Omarchy Manual",                 "action": "xdg-open https://omarchy.org/manual/"},
+        {"id": "lrn_hypr",    "icon": "󰖯", "label": "Hyprland Wiki",                  "action": "xdg-open https://wiki.hypr.land/"},
+        {"id": "lrn_repo",    "icon": "󰊤", "label": "Obuntu GitHub Repository",      "action": "xdg-open https://github.com/Jordan-Hall/obuntu"}
+      ]
+    },
+    "system": {
+      "title": "System...",
+      "parent": "root",
+      "items": [
+        {"id": "sys_about",   "icon": "󰋼", "label": "About Obuntu",        "action": "obuntu-menu about"},
+        {"id": "sys_lock",    "icon": "󰌾", "label": "Lock",                 "action": "hyprlock"},
+        {"id": "sys_susp",    "icon": "󰤄", "label": "Suspend",              "action": "systemctl suspend"},
+        {"id": "sys_hib",     "icon": "󰋊", "label": "Hibernate",            "action": "systemctl hibernate"},
+        {"id": "sys_logout",  "icon": "󰍃", "label": "Logout",               "action": "hyprctl dispatch exit"},
+        {"id": "sys_snap",    "icon": "󰕌", "label": "Config Snapshots",     "action": "obuntu-recovery menu"},
+        {"id": "sys_reboot",  "icon": "󰜉", "label": "Reboot",               "action": "systemctl reboot"},
+        {"id": "sys_bios",    "icon": "󰘚", "label": "Reboot to BIOS / UEFI","action": "systemctl reboot --firmware-setup"},
+        {"id": "sys_power",   "icon": "󰐥", "label": "Shutdown",             "action": "systemctl poweroff"}
+      ]
+    }
+  }
+}

@@ -20,12 +20,11 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h
 
-      - name: Build Quickshell .deb, modular .debs & signed APT repository
+      - name: Build Quickshell .deb & minimal signed APT repository
         env:
           OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
         run: |
           ./scripts/build-quickshell-deb.sh
-          ./scripts/build-debs.sh
           ./scripts/build-apt-repo.sh
 
       - name: Build bootable Obuntu Ubuntu 26.04.1 LTS ISO

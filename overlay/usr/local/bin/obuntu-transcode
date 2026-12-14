@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Omarchy Media Transcoder (FFmpeg MP4 / WebM / GIF / MP3)
+set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+obuntu_term_run "Obuntu Media Transcode" bash -lc '
+  echo "=== Obuntu Media Transcode (FFmpeg) ==="
+  read -rp "Input file path: " src
+  [[ -f "$src" ]] || { echo "File not found."; read -rp "Press Enter..."; exit 1; }
+  read -rp "Target format (mp4 / webm / gif / mp3 / png): " fmt
+  out="${src%.*}.${fmt}"
+  case "$fmt" in
+    mp4)  ffmpeg -i "$src" -c:v libx264 -crf 22 -c:a aac "$out" ;;
+    webm) ffmpeg -i "$src" -c:v libvpx-vp9 -crf 30 -b:v 0 -c:a libopus "$out" ;;
+    gif)  ffmpeg -i "$src" -vf "fps=15,scale=960:-1:flags=lanczos" "$out" ;;
+    mp3)  ffmpeg -i "$src" -vn -q:a 2 "$out" ;;
+    png)  ffmpeg -i "$src" "$out" ;;
+    *)    echo "Unsupported format: $fmt" ;;
+  esac
+  echo "Output: $out"
+  read -rp "Press Enter..."
+'

@@ -1,0 +1,32 @@
+#cloud-config
+autoinstall:
+  version: 1
+  source:
+    id: ubuntu-desktop-minimal
+    search_drivers: true
+  locale: en_GB.UTF-8
+  keyboard:
+    layout: gb
+  # Graphical Ubuntu Desktop installer prompts for Wi-Fi/Network, LUKS2 FDE storage, and user identity
+  interactive-sections:
+    - network
+    - storage
+    - identity
+  updates: security
+  drivers:
+    install: true
+  codecs:
+    install: true
+  apt:
+    fallback: continue-anyway
+    geoip: true
+    preserve_sources_list: false
+  late-commands:
+    - mkdir -p /target/tmp/obuntu-install
+    - cp -a /cdrom/obuntu-overlay /target/tmp/obuntu-install/overlay
+    - cp -a /cdrom/obuntu-repo /target/tmp/obuntu-install/repo
+    - cp /cdrom/install-obuntu-overlay.sh /target/tmp/obuntu-install/install-obuntu-overlay.sh
+    - chmod +x /target/tmp/obuntu-install/install-obuntu-overlay.sh
+    - curtin in-target --target=/target -- /tmp/obuntu-install/install-obuntu-overlay.sh /tmp/obuntu-install/overlay /tmp/obuntu-install/repo
+    - rm -rf /target/tmp/obuntu-install
+    - curtin in-target --target=/target -- /usr/local/bin/obuntu-diag --json || true

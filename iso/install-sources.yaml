@@ -1,0 +1,22 @@
+kernel:
+  default: linux-generic-hwe-24.04
+sources:
+- default: true
+  description:
+    en: Official Ubuntu 26.04 LTS Desktop (minimised base for Obuntu).
+  id: ubuntu-desktop-minimal
+  locale_support: langpack
+  name:
+    en: Ubuntu 26.04 LTS Desktop (Minimised)
+  path: minimal.squashfs
+  preinstalled_langs:
+  - en
+  - ''
+  size: 6506545152
+  type: fsimage-layered
+  variant: desktop
+  variations:
+    minimal:
+      path: minimal.squashfs
+      size: 3436847104
+version: 2

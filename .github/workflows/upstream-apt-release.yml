@@ -49,10 +49,7 @@ jobs:
           QUICKSHELL_VERSION: ${{ steps.qs.outputs.tag }}
         run: ./scripts/build-quickshell-deb.sh
 
-      - name: Build all modular Obuntu .deb packages
-        run: ./scripts/build-debs.sh
-
-      - name: Generate GPG-signed APT repository (instant upstream updates)
+      - name: Generate minimal GPG-signed APT repository (quickshell + signed overlay)
         env:
           OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
         run: ./scripts/build-apt-repo.sh

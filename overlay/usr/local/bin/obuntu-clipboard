@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+if [[ "$(obuntu_profile)" == "enterprise" ]] && [[ -n "${XDG_RUNTIME_DIR:-}" ]]; then
+  export CLIPHIST_DB_PATH="${XDG_RUNTIME_DIR}/obuntu-cliphist.db"
+fi
+
+case "${1:-pick}" in
+  pick)
+    sel="$(cliphist list | fuzzel --dmenu --prompt="Clipboard ❯ " --width=64 --lines=15)" || exit 0
+    printf '%s' "$sel" | cliphist decode | wl-copy
+    ;;
+  wipe)
+    cliphist wipe 2>/dev/null || true
+    wl-copy --clear 2>/dev/null || true
+    rm -f "${XDG_RUNTIME_DIR:-/tmp}/obuntu-cliphist.db"
+    obuntu_notify "Clipboard Wiped" "All clipboard history cleared (CE+)"
+    ;;
+  *)
+    echo "Usage: obuntu-clipboard {pick|wipe}"
+    ;;
+esac
