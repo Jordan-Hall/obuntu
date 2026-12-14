@@ -45,11 +45,16 @@ docker run --rm \
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends xorriso >/dev/null
 
+    # Strip 930 MiB of unused offline nvidia-*-server drivers (/pool/restricted) so the
+    # complete bootable ISO fits cleanly under 2.0 GiB (~1.9 GB — single direct download
+    # on GitHub Releases, half the size of Pop!_OS!). Official GPU drivers (NVIDIA/AMD/Intel)
+    # are auto-installed online via ubuntu-drivers during installation.
     xorriso \
       -indev "/cache/ubuntu-26.04.1-live-server-amd64.iso" \
       -outdev "/dist/obuntu-26.04.1-amd64.iso" \
       -volid "OBUNTU_26_04_1" \
       -boot_image any replay \
+      -rm_r /pool/restricted -- \
       -update "/iso-src/grub/grub.cfg" "/boot/grub/grub.cfg" \
       -map "/iso-src/autoinstall" "/autoinstall" \
       -map "/obuntu-overlay" "/obuntu-overlay" \

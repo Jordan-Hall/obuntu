@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free disk space on GitHub runner for 3.0 GB slim ISO build
+      - name: Free disk space on GitHub runner for slim ISO build
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
           df -h
@@ -50,23 +50,28 @@ jobs:
       - name: Verify pure-Ubuntu installation on clean ubuntu:26.04
         run: ./tests/verify-packages.sh
 
-      - name: Build slim 3.0 GB zero-GNOME Obuntu ISO
+      - name: Build single-file <2 GiB zero-GNOME Obuntu ISO
         run: ./scripts/build-iso.sh
 
-      - name: Verify ISO UEFI Secure Boot, BIOS El Torito, autoinstall & embedded repo
-        run: ./tests/verify-iso.sh
+      - name: Verify ISO UEFI Secure Boot, BIOS El Torito, autoinstall & size (< 2 GiB)
+        run: |
+          ./tests/verify-iso.sh
+          BYTES="$(stat -c%s dist/obuntu-26.04.1-amd64.iso)"
+          echo "ISO size: ${BYTES} bytes"
+          test "${BYTES}" -lt 2147483648
 
-      - name: Prepare 2-chunk GitHub Release assets & SHA256SUMS
+      - name: Prepare single-file GitHub Release assets & SHA256SUMS
         id: prep
         run: |
           rm -rf build/release && mkdir -p build/release
-          split -b 1800M -d dist/obuntu-26.04.1-amd64.iso build/release/obuntu-26.04.1-amd64.iso.part.
-          cp dist/obuntu-26.04.1-amd64.iso.sha256 build/release/SHA256SUMS
+          cp dist/obuntu-26.04.1-amd64.iso build/release/
           cp build/apt-repo/obuntu-archive-keyring.gpg build/apt-repo/obuntu-overlay.tar.gz build/apt-repo/obuntu-overlay.tar.gz.asc build/release/
-          (cd build/release && sha256sum obuntu-26.04.1-amd64.iso.part.* obuntu-archive-keyring.gpg obuntu-overlay.tar.gz >> SHA256SUMS)
+          (cd build/release && sha256sum obuntu-26.04.1-amd64.iso obuntu-archive-keyring.gpg obuntu-overlay.tar.gz > SHA256SUMS)
 
-          ISO_SHA="$(awk '{print $1}' dist/obuntu-26.04.1-amd64.iso.sha256)"
+          ISO_SHA="$(awk '/obuntu-26\.04\.1-amd64\.iso$/{print $1}' build/release/SHA256SUMS)"
+          ISO_SIZE="$(ls -lh --si dist/obuntu-26.04.1-amd64.iso | awk '{print $5}')"
           echo "iso_sha=${ISO_SHA}" >> "$GITHUB_OUTPUT"
+          echo "iso_size=${ISO_SIZE}" >> "$GITHUB_OUTPUT"
 
           if [[ -n "${{ github.event.inputs.release_tag }}" ]]; then
             REL_TAG="${{ github.event.inputs.release_tag }}"
@@ -76,53 +81,45 @@ jobs:
             REL_TAG="rolling"
           fi
           echo "tag=${REL_TAG}" >> "$GITHUB_OUTPUT"
-          ls -lh build/release/
+          ls -lh --si build/release/
           cat build/release/SHA256SUMS
 
-      - name: Auto-publish / update GitHub Release with verified ISO chunks
+      - name: Auto-publish / update GitHub Release with single direct-download ISO
         env:
           GH_TOKEN: ${{ github.token }}
           REL_TAG: ${{ steps.prep.outputs.tag }}
           ISO_SHA: ${{ steps.prep.outputs.iso_sha }}
+          ISO_SIZE: ${{ steps.prep.outputs.iso_size }}
           QS_TAG: ${{ steps.qs.outputs.tag }}
         run: |
           python3 - <<'PY'
           import datetime, os, pathlib
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-          notes = f"""# Obuntu ({os.environ['REL_TAG']}) — Official Ubuntu 26.04.1 LTS (Slim 3.0 GB Zero-GNOME + Omarchy + CE+)
+          notes = f"""# Obuntu ({os.environ['REL_TAG']}) — Official Ubuntu 26.04.1 LTS (Slim {os.environ['ISO_SIZE']} Zero-GNOME Single ISO)
 
+          - **Direct Single-File ISO ({os.environ['ISO_SIZE']})** — half the size of Pop!_OS (3.8 GB), zero splitting, drop straight onto Ventoy or flash to USB!
           - **Built:** {now} from `{os.environ['GITHUB_SHA']}` (Quickshell `{os.environ['QS_TAG']}`)
-          - **Slim 3.0 GB Zero-GNOME ISO** — smaller than Pop!_OS (3.8 GB), zero GNOME anywhere (permanently APT-pinned out).
+          - **Zero GNOME Anywhere** — not in the ISO and permanently APT-pinned out (`/etc/apt/preferences.d/99-obuntu-no-gnome`).
           - **100% Pure Official Ubuntu 26.04.1 LTS Packages & Identity** — untouched `/etc/os-release`, official Canonical signed kernel & UEFI Secure Boot, zero custom `obuntu-*` packages in `dpkg` (only `quickshell`) for full **Qualys Cloud Agent** & **Cyber Essentials Plus v3.3.1** support.
+          - **Auto Desktop Drivers:** Automatically installs `linux-firmware`, `ubuntu-drivers install` (NVIDIA/AMD/Intel), Vulkan/VA-API, NetworkManager Wi-Fi/VPN, PipeWire, and Bluetooth.
           - **Instant Upstream APT Updates:** https://jordan-hall.github.io/obuntu/
 
-          ## Download & Reassemble Bootable ISO (2 Chunks)
-
-          ### Linux / macOS
+          ## Verify & Flash
           ```bash
-          cat obuntu-26.04.1-amd64.iso.part.* > obuntu-26.04.1-amd64.iso
           sha256sum -c SHA256SUMS
           ```
-
-          ### Windows (PowerShell)
-          ```powershell
-          cmd /c copy /b obuntu-26.04.1-amd64.iso.part.00+obuntu-26.04.1-amd64.iso.part.01 obuntu-26.04.1-amd64.iso
-          Get-FileHash obuntu-26.04.1-amd64.iso -Algorithm SHA256
-          ```
-
-          Expected full ISO SHA256:
-          `{os.environ['ISO_SHA']}`
+          Expected ISO SHA256: `{os.environ['ISO_SHA']}`
           """
           pathlib.Path("/tmp/release-notes.md").write_text("\n".join(ln.lstrip() for ln in notes.splitlines()) + "\n")
           PY
 
           if gh release view "${REL_TAG}" >/dev/null 2>&1; then
             gh release edit "${REL_TAG}" \
-              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (Slim 3.0 GB Zero-GNOME + Omarchy + CE+)" \
+              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (Slim ${ISO_SIZE} Zero-GNOME ISO)" \
               --notes-file /tmp/release-notes.md \
               --latest
             gh release upload "${REL_TAG}" --clobber \
-              build/release/obuntu-26.04.1-amd64.iso.part.* \
+              build/release/obuntu-26.04.1-amd64.iso \
               build/release/SHA256SUMS \
               build/release/obuntu-archive-keyring.gpg \
               build/release/obuntu-overlay.tar.gz \
@@ -130,10 +127,10 @@ jobs:
           else
             gh release create "${REL_TAG}" \
               --target "${GITHUB_SHA}" \
-              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (Slim 3.0 GB Zero-GNOME + Omarchy + CE+)" \
+              --title "Obuntu ${REL_TAG} — Official Ubuntu 26.04.1 LTS (Slim ${ISO_SIZE} Zero-GNOME ISO)" \
               --notes-file /tmp/release-notes.md \
               --latest \
-              build/release/obuntu-26.04.1-amd64.iso.part.* \
+              build/release/obuntu-26.04.1-amd64.iso \
               build/release/SHA256SUMS \
               build/release/obuntu-archive-keyring.gpg \
               build/release/obuntu-overlay.tar.gz \
