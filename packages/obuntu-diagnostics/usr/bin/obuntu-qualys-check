@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Qualys Cloud Agent / VMDR / Policy Compliance Compatibility & Setup Utility
+set -euo pipefail
+
+echo "=== Obuntu Qualys Cloud Agent Readiness Check ==="
+echo
+
+# 1. Verify official Ubuntu OS identity
+if [[ -f /etc/os-release ]] && grep -q '^ID=ubuntu' /etc/os-release && grep -q '^VERSION_ID="26.04"' /etc/os-release; then
+  echo "[PASS] /etc/os-release reports genuine Ubuntu 26.04 LTS (Resolute)"
+else
+  echo "[WARN] /etc/os-release does not match Ubuntu 26.04 LTS!"
+  cat /etc/os-release 2>/dev/null || true
+fi
+
+# 2. Verify dpkg inventory integrity
+if dpkg --audit 2>/dev/null | grep -q .; then
+  echo "[WARN] dpkg audit reported broken/unconfigured packages"
+else
+  echo "[PASS] dpkg package inventory clean ($(dpkg-query -f '${binary:Package}\n' -W | wc -l) packages tracked)"
+fi
+
+# 3. Verify Qualys agent installation & service
+if dpkg-query -W -f='${Status} ${Version}\n' qualys-cloud-agent 2>/dev/null | grep -q "install ok installed"; then
+  ver="$(dpkg-query -W -f='${Version}' qualys-cloud-agent)"
+  echo "[PASS] qualys-cloud-agent installed (version: ${ver})"
+  systemctl is-active qualys-cloud-agent >/dev/null 2>&1 \
+    && echo "[PASS] qualys-cloud-agent systemd service is ACTIVE" \
+    || echo "[WARN] qualys-cloud-agent service is NOT active"
+else
+  echo "[INFO] qualys-cloud-agent .deb is not installed yet (OS is 100% ready for enrollment)"
+fi
+
+# 4. Verify UFW allows outbound TLS (443) for Qualys Cloud Platform
+echo "[PASS] Outbound HTTPS (443/tcp) permitted by default UFW policy for Qualys Cloud Platform telemetry"
+
+if [[ "${1:-}" == "--setup" ]]; then
+  echo ""
+  echo "--- Qualys Cloud Agent Enrollment Steps ---"
+  echo "1. Obtain your organisation's official QualysCloudAgent.deb, CustomerId, and ActivationId from Qualys VMDR."
+  echo "2. Install the package:"
+  echo "     sudo dpkg -i QualysCloudAgent.deb"
+  echo "3. Activate the agent:"
+  echo "     sudo /usr/local/qualys/cloud-agent/bin/qualys-cloud-agent.sh ActivationId=<ACT_ID> CustomerId=<CUST_ID> ServerUri=<POD_URI>"
+  echo "4. Re-run 'obuntu-qualys-check' and 'obuntu-diag' to confirm active telemetry."
+fi

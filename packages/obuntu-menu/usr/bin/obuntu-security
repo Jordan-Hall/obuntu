@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Complete Omarchy + Cyber Essentials Plus Security Hub
+set -euo pipefail
+source /usr/lib/obuntu/common.sh
+
+act="${1:-menu}"
+[[ "$act" == "menu" ]] && exec obuntu-menu setup.security
+
+case "$act" in
+  audit)    obuntu_term_run "CE+ Compliance Audit" bash -lc "obuntu-diag; read -rp 'Press Enter...'" ;;
+  ai)       exec obuntu-diag --interactive ;;
+  evidence) obuntu_term_run "CE+ Evidence Export" bash -lc "obuntu-diag --evidence; read -rp 'Press Enter...'" ;;
+  qualys)   obuntu_term_run "Qualys Readiness" bash -lc "obuntu-qualys-check --setup; read -rp 'Press Enter...'" ;;
+  updates)  exec obuntu-update --interactive ;;
+  firewall) obuntu_term_run "UFW Firewall" bash -lc "sudo ufw status verbose; read -rp 'Press Enter...'" ;;
+  fde)      obuntu_term_run "LUKS2 & Secure Boot" bash -lc "echo '=== Secure Boot ==='; mokutil --sb-state 2>/dev/null || echo 'mokutil unavailable'; echo; echo '=== LUKS2 / Block Devices ==='; lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINT,SIZE; read -rp 'Press Enter...'" ;;
+  tpm)      obuntu_term_run "TPM2 Security" bash -lc "echo '=== TPM2 Hardware & Cryptenroll ==='; systemd-cryptenroll --tpm2-device=list 2>/dev/null || ls -la /dev/tpm* 2>/dev/null || echo 'No TPM2 device detected'; read -rp 'Press Enter...'" ;;
+  ssh)      obuntu_term_run "SSH Security" bash -lc '
+    echo "=== SSH Keys & Server Status ==="
+    ls -la ~/.ssh/*.pub 2>/dev/null || echo "No SSH public keys yet. Generate: ssh-keygen -t ed25519"
+    echo
+    systemctl status ssh sshd --no-pager 2>/dev/null | head -n 10 || echo "SSH server not running (CE+ recommended default for workstations)."
+    read -rp "Press Enter..."
+  ' ;;
+  docker)   obuntu_term_run "Sudoless Docker / Podman" bash -lc "echo 'Rootless Podman is preferred for CE+ least privilege.'; id; read -rp 'Add current user to docker group? [y/N]: ' yn; [[ \"\$yn\" =~ ^[Yy]$ ]] && sudo usermod -aG docker \"\$USER\" && echo 'Re-login to apply.'; read -rp 'Press Enter...'" ;;
+  apparmor) obuntu_term_run "AppArmor & Auditd" bash -lc "sudo aa-status 2>/dev/null | head -n 30 || true; echo; systemctl status auditd fail2ban --no-pager 2>/dev/null | head -n 30 || true; read -rp 'Press Enter...'" ;;
+  sudo)     obuntu_term_run "Passwordless Sudo Check (CE+)" bash -lc "echo 'Checking /etc/sudoers* for NOPASSWD...'; sudo grep -rn 'NOPASSWD' /etc/sudoers /etc/sudoers.d/ 2>/dev/null || echo 'PASS: Passwordless sudo is disabled (CE+ compliant).'; echo; getent group sudo; read -rp 'Press Enter...'" ;;
+  login)    obuntu_term_run "Passwordless Login Check (CE+)" bash -lc "echo 'Checking greetd & PAM for autologin...'; grep -rn 'initial_session' /etc/greetd/ 2>/dev/null || echo 'PASS: Passwordless autologin is disabled (CE+ compliant).'; read -rp 'Press Enter...'" ;;
+  usb)      obuntu_term_run "USB & Clipboard Policy" bash -lc "cat /etc/obuntu/policies/usb-policy.conf 2>/dev/null || true; echo; lsusb 2>/dev/null || true; read -rp 'Press Enter...'" ;;
+  purge-gnome) obuntu_term_run "Purge GNOME Bloat" bash -lc "sudo apt-get purge -y ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 gnome-control-center nautilus || true; sudo apt-get autoremove --purge -y; read -rp 'Press Enter...'" ;;
+  lock)     hyprlock ;;
+  wipe)     obuntu-clipboard wipe; obuntu-capture purge; obuntu_notify "CE+ Hygiene" "Clipboard and temporary captures cleared" ;;
+esac

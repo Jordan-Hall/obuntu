@@ -22,29 +22,29 @@ autoinstall:
   late-commands:
     - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get purge -y ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 gnome-control-center gnome-terminal gnome-text-editor nautilus yelp gnome-initial-setup || true
     - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y || true
-    - mkdir -p /target/var/lib/ubu-orm/local-repo /target/etc/apt/keyrings /target/etc/ubu-orm
-    - cp -a /cdrom/ubu-orm-repo/. /target/var/lib/ubu-orm/local-repo/
-    - cp /target/var/lib/ubu-orm/local-repo/ubu-orm-archive-keyring.gpg /target/etc/apt/keyrings/ubu-orm-archive-keyring.gpg
-    - chmod 0644 /target/etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+    - mkdir -p /target/var/lib/obuntu/local-repo /target/etc/apt/keyrings /target/etc/obuntu
+    - cp -a /cdrom/obuntu-repo/. /target/var/lib/obuntu/local-repo/
+    - cp /target/var/lib/obuntu/local-repo/obuntu-archive-keyring.gpg /target/etc/apt/keyrings/obuntu-archive-keyring.gpg
+    - chmod 0644 /target/etc/apt/keyrings/obuntu-archive-keyring.gpg
     - |
-      cat > /target/etc/apt/sources.list.d/ubu-orm.sources <<'EOF'
+      cat > /target/etc/apt/sources.list.d/obuntu.sources <<'EOF'
       Types: deb
-      URIs: file:/var/lib/ubu-orm/local-repo
+      URIs: file:/var/lib/obuntu/local-repo
       Suites: resolute
       Components: main
-      Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+      Signed-By: /etc/apt/keyrings/obuntu-archive-keyring.gpg
       EOF
     - |
-      cat > /target/etc/apt/sources.list.d/ubu-orm-upstream.sources <<'EOF'
+      cat > /target/etc/apt/sources.list.d/obuntu-upstream.sources <<'EOF'
       Types: deb
-      URIs: https://jordan-hall.github.io/ubu-orm
+      URIs: https://jordan-hall.github.io/obuntu
       Suites: resolute
       Components: main
-      Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+      Signed-By: /etc/apt/keyrings/obuntu-archive-keyring.gpg
       EOF
-    - echo "standard" > /target/etc/ubu-orm/profile
+    - echo "standard" > /target/etc/obuntu/profile
     - curtin in-target --target=/target -- add-apt-repository -y universe || true
     - curtin in-target --target=/target -- apt-get update
-    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get install -y ubu-orm-standard
+    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get install -y obuntu-standard
     - rm -f /target/etc/sudoers.d/90-cloud-init-users
-    - curtin in-target --target=/target -- systemctl enable NetworkManager greetd ubu-orm-instant-update.timer ubu-orm-diagnostics.timer || true
+    - curtin in-target --target=/target -- systemctl enable NetworkManager greetd obuntu-instant-update.timer obuntu-diagnostics.timer || true

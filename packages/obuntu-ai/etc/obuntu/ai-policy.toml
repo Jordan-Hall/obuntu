@@ -1,0 +1,11 @@
+# Obuntu AI Data Boundary & Diagnostics Policy (Cyber Essentials Plus aligned)
+[ai]
+# local = 100% on-device Ollama inference only (default for Enterprise / Crown)
+# hybrid = local first, approved cloud providers permitted when explicitly enabled
+mode = "local"
+ollama_url = "http://127.0.0.1:11434"
+ollama_model = "llama3.2"
+redact_pii = true
+allow_cloud_providers = false
+approved_cloud_providers = []
+log_audit_trail = true

@@ -1,0 +1,50 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 32,
+  "margin-top": 4,
+  "margin-left": 8,
+  "margin-right": 8,
+  "modules-left": ["custom/menu", "hyprland/workspaces", "custom/quick"],
+  "modules-center": ["clock", "custom/ceplus"],
+  "modules-right": ["custom/aidiag", "pulseaudio", "network", "battery", "custom/power"],
+  "custom/menu": {
+    "format": "◈ Obuntu",
+    "on-click": "obuntu-menu"
+  },
+  "custom/quick": {
+    "format": "⚡ Quick",
+    "on-click": "obuntu-quick-actions"
+  },
+  "custom/ceplus": {
+    "exec": "obuntu-diag --bar",
+    "interval": 60,
+    "on-click": "obuntu-security"
+  },
+  "custom/aidiag": {
+    "format": "✦ AI Diag",
+    "on-click": "obuntu-diag --interactive"
+  },
+  "clock": {
+    "format": "{:%a %d %b  %H:%M}"
+  },
+  "pulseaudio": {
+    "format": "🔊 {volume}%",
+    "format-muted": "🔇 Muted",
+    "on-click": "obuntu-setup audio"
+  },
+  "network": {
+    "format-wifi": "🌐 {essid}",
+    "format-ethernet": "🌐 Wired",
+    "format-disconnected": "🌐 Offline",
+    "on-click": "obuntu-setup network"
+  },
+  "battery": {
+    "format": "⚡ {capacity}%",
+    "on-click": "obuntu-setup power"
+  },
+  "custom/power": {
+    "format": "⏻",
+    "on-click": "obuntu-menu system"
+  }
+}

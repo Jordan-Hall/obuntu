@@ -26,32 +26,32 @@ autoinstall:
     - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get purge -y ubuntu-desktop ubuntu-desktop-minimal ubuntu-session gnome-shell gdm3 gnome-control-center gnome-terminal gnome-text-editor nautilus yelp gnome-initial-setup || true
     - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y || true
     # 2. Install embedded GPG-signed local repo + wire live upstream GitHub Pages instant-update APT repo
-    - mkdir -p /target/var/lib/ubu-orm/local-repo /target/etc/apt/keyrings /target/etc/ubu-orm
-    - cp -a /cdrom/ubu-orm-repo/. /target/var/lib/ubu-orm/local-repo/
-    - cp /target/var/lib/ubu-orm/local-repo/ubu-orm-archive-keyring.gpg /target/etc/apt/keyrings/ubu-orm-archive-keyring.gpg
-    - chmod 0644 /target/etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+    - mkdir -p /target/var/lib/obuntu/local-repo /target/etc/apt/keyrings /target/etc/obuntu
+    - cp -a /cdrom/obuntu-repo/. /target/var/lib/obuntu/local-repo/
+    - cp /target/var/lib/obuntu/local-repo/obuntu-archive-keyring.gpg /target/etc/apt/keyrings/obuntu-archive-keyring.gpg
+    - chmod 0644 /target/etc/apt/keyrings/obuntu-archive-keyring.gpg
     - |
-      cat > /target/etc/apt/sources.list.d/ubu-orm.sources <<'EOF'
+      cat > /target/etc/apt/sources.list.d/obuntu.sources <<'EOF'
       Types: deb
-      URIs: file:/var/lib/ubu-orm/local-repo
+      URIs: file:/var/lib/obuntu/local-repo
       Suites: resolute
       Components: main
-      Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+      Signed-By: /etc/apt/keyrings/obuntu-archive-keyring.gpg
       EOF
     - |
-      cat > /target/etc/apt/sources.list.d/ubu-orm-upstream.sources <<'EOF'
+      cat > /target/etc/apt/sources.list.d/obuntu-upstream.sources <<'EOF'
       Types: deb
-      URIs: https://jordan-hall.github.io/ubu-orm
+      URIs: https://jordan-hall.github.io/obuntu
       Suites: resolute
       Components: main
-      Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+      Signed-By: /etc/apt/keyrings/obuntu-archive-keyring.gpg
       EOF
-    - echo "enterprise" > /target/etc/ubu-orm/profile
-    # 3. Install Ubu-Orm Enterprise (Omarchy Hyprland + Quickshell + Quick Actions + AI Diagnostics/Dictation + CE+ Hardening)
+    - echo "enterprise" > /target/etc/obuntu/profile
+    # 3. Install Obuntu Enterprise (Omarchy Hyprland + Quickshell + Quick Actions + AI Diagnostics/Dictation + CE+ Hardening)
     - curtin in-target --target=/target -- add-apt-repository -y universe || true
     - curtin in-target --target=/target -- apt-get update
-    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get install -y ubu-orm-enterprise
+    - curtin in-target --target=/target -- env DEBIAN_FRONTEND=noninteractive apt-get install -y obuntu-enterprise
     # 4. Enforce Cyber Essentials Plus: remove passwordless sudo, enable instant security update & diagnostics timers
     - rm -f /target/etc/sudoers.d/90-cloud-init-users /target/etc/sudoers.d/*nopasswd*
-    - curtin in-target --target=/target -- systemctl enable NetworkManager greetd ufw apparmor auditd fail2ban ubu-orm-instant-update.timer ubu-orm-diagnostics.timer || true
-    - curtin in-target --target=/target -- ubu-orm-diag --json || true
+    - curtin in-target --target=/target -- systemctl enable NetworkManager greetd ufw apparmor auditd fail2ban obuntu-instant-update.timer obuntu-diagnostics.timer || true
+    - curtin in-target --target=/target -- obuntu-diag --json || true

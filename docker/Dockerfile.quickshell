@@ -56,7 +56,7 @@ WORKDIR /src/quickshell
 RUN cmake -B build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/usr \
-      -DDISTRIBUTOR="Ubu-Orm (Ubuntu 26.04 LTS)" \
+      -DDISTRIBUTOR="Obuntu (Ubuntu 26.04 LTS)" \
       -DCRASH_HANDLER=OFF \
       -DUSE_JEMALLOC=ON \
       -DWAYLAND=ON \
@@ -79,7 +79,7 @@ RUN cmake -B build -G Ninja \
 RUN <<'SCRIPT'
 set -eux
 QS_VER="${QUICKSHELL_VERSION#v}"
-PKG_VER="${QS_VER}-1ubuorm1~26.04"
+PKG_VER="${QS_VER}-1obuntu1~26.04"
 ARCH="$(dpkg --print-architecture)"
 mkdir -p /pkg/DEBIAN /out /tmp/shlibs/debian
 printf 'Source: quickshell\n\nPackage: quickshell\nArchitecture: any\n' > /tmp/shlibs/debian/control
@@ -90,9 +90,9 @@ Version: ${PKG_VER}
 Section: x11
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
+Maintainer: Obuntu Maintainers <security@obuntu.local>
 Depends: ${SHLIBS}, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-window, libqt6svg6
-Description: QtQuick-based Wayland desktop shell toolkit (Ubu-Orm Ubuntu 26.04 LTS build)
+Description: QtQuick-based Wayland desktop shell toolkit (Obuntu Ubuntu 26.04 LTS build)
  Quickshell is a flexible QtQuick-based toolkit for building Wayland desktop
  shells, bars, menus, notifications, OSDs, and lock screens.
  Built cleanly on official Ubuntu 26.04 LTS with Hyprland, PipeWire, PAM,

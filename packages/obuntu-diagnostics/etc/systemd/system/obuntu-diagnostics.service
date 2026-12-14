@@ -1,0 +1,8 @@
+[Unit]
+Description=Obuntu CE+, Qualys & System Diagnostics Telemetry Collector
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/obuntu-diag --json
+StandardOutput=null

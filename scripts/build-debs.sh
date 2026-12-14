@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build all modular ubu-orm-*.deb packages into build/debs/
+# Build all modular obuntu-*.deb packages into build/debs/
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,7 +21,7 @@ for pkg_dir in "${ROOT_DIR}"/packages/*; do
   find "${stage_pkg}" -type d -exec chmod 0755 {} +
   find "${stage_pkg}" -type f -exec chmod 0644 {} +
   [[ -d "${stage_pkg}/usr/bin" ]] && find "${stage_pkg}/usr/bin" -type f -exec chmod 0755 {} +
-  [[ -d "${stage_pkg}/usr/lib/ubu-orm" ]] && find "${stage_pkg}/usr/lib/ubu-orm" -type f -name '*.sh' -exec chmod 0755 {} +
+  [[ -d "${stage_pkg}/usr/lib/obuntu" ]] && find "${stage_pkg}/usr/lib/obuntu" -type f -name '*.sh' -exec chmod 0755 {} +
   for m in preinst postinst prerm postrm; do
     [[ -f "${stage_pkg}/DEBIAN/${m}" ]] && chmod 0755 "${stage_pkg}/DEBIAN/${m}"
   done
@@ -35,5 +35,5 @@ for pkg_dir in "${ROOT_DIR}"/packages/*; do
   count=$((count + 1))
 done
 
-echo "[ubu-orm] Built ${count} modular Debian packages in ${OUT_DIR}"
+echo "[obuntu] Built ${count} modular Debian packages in ${OUT_DIR}"
 ls -lh "${OUT_DIR}"/*.deb

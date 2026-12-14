@@ -1,0 +1,11 @@
+Package: obuntu-capture
+Version: 1.0.0-1~26.04
+Section: graphics
+Priority: optional
+Architecture: all
+Maintainer: Obuntu Maintainers <security@obuntu.local>
+Depends: obuntu-base, grim, slurp, wf-recorder, hyprpicker, wl-clipboard, tesseract-ocr, tesseract-ocr-eng, zbar-tools, ffmpeg
+Description: Omarchy screenshot, recording, colour picker and local OCR suite
+ Implements Print (region), Shift+Print (monitor), Alt+Print (screen recording
+ with PipeWire audio), Super+Print (colour picker), Super+Ctrl+Print (local
+ offline Tesseract OCR), and CE+ capture retention purging.

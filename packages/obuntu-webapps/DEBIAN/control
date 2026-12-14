@@ -1,0 +1,10 @@
+Package: obuntu-webapps
+Version: 1.0.0-1~26.04
+Section: web
+Priority: optional
+Architecture: all
+Maintainer: Obuntu Maintainers <security@obuntu.local>
+Depends: obuntu-base, xdg-utils
+Description: Isolated standalone desktop web application manager for Obuntu
+ Creates standalone desktop entries and isolated browser profiles for
+ enterprise services (Teams, Outlook, M365, GitHub, Claude, ChatGPT, Grafana).

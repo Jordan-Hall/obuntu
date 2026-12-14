@@ -23,7 +23,7 @@ jobs:
           QS_UPSTREAM="$(curl -fsSL https://api.github.com/repos/quickshell-mirror/quickshell/tags | jq -r '.[0].name')"
           UBUNTU_LATEST_ISO="$(curl -fsSL https://releases.ubuntu.com/26.04/SHA256SUMS | awk '/desktop-amd64\.iso$/{gsub(/^\*/,"",$2); print $2}' | sort -V | tail -n1)"
 
-          CUR_OMARCHY="$(awk -F= '/UBU_ORM_UPSTREAM_OMARCHY_PARITY/{gsub(/"/,"",$2); print $2}' packages/ubu-orm-base/etc/ubu-orm/release)"
+          CUR_OMARCHY="$(awk -F= '/OBUNTU_UPSTREAM_OMARCHY_PARITY/{gsub(/"/,"",$2); print $2}' packages/obuntu-base/etc/obuntu/release)"
           CUR_ISO="$(awk -F= '/UBU_ISO_NAME|UBUNTU_ISO_NAME/{gsub(/"/,"",$2); print $2; exit}' scripts/build-iso.sh)"
 
           echo "omarchy_upstream=${OMARCHY_UPSTREAM}" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""
+Obuntu Unified Omarchy Command Menu (Super + Space)
+Renders the exact Omarchy Quattro menu hierarchy (Go... -> Apps, Appearance,
+Trigger, Setup, Install, Remove, Update, Learn, System) with breadcrumb
+navigation (<- Back) via Fuzzel / FZF or native Quickshell IPC.
+"""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+MENU_FILE = pathlib.Path("/usr/share/obuntu/menu/omarchy-menu.json")
+QS_TRIGGER = pathlib.Path("/tmp/obuntu-qs-menu.trigger")
+
+
+def load_menus():
+    return json.loads(MENU_FILE.read_text())["menus"]
+
+
+def pick_line(prompt: str, lines: list[str]) -> str | None:
+    payload = "\n".join(lines) + "\n"
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("fuzzel"):
+        cmd = ["fuzzel", "--dmenu", f"--prompt={prompt} ", "--width=44", f"--lines={min(len(lines), 16)}"]
+    elif shutil.which("fzf"):
+        cmd = ["fzf", f"--prompt={prompt} ", "--height=60%", "--reverse"]
+    else:
+        print(payload)
+        return None
+    r = subprocess.run(cmd, input=payload, text=True, capture_output=True)
+    if r.returncode != 0:
+        return None
+    return r.stdout.strip()
+
+
+def run_action(action: str):
+    subprocess.Popen(["bash", "-lc", action])
+
+
+def navigate(start_id: str = "root"):
+    menus = load_menus()
+    current = start_id if start_id in menus else "root"
+
+    while True:
+        node = menus[current]
+        title = node.get("title", "Go...")
+        parent = node.get("parent")
+        items = node.get("items", [])
+
+        display_rows = []
+        row_map = {}
+
+        if parent:
+            back_lbl = f"← {menus[parent].get('title', 'Back')}"
+            display_rows.append(back_lbl)
+            row_map[back_lbl] = {"submenu": parent}
+
+        for it in items:
+            suffix = "  ›" if "submenu" in it else ""
+            lbl = f"{it.get('icon', '•')}  {it['label']}{suffix}"
+            display_rows.append(lbl)
+            row_map[lbl] = it
+
+        sel = pick_line(f"← {title}" if parent else title, display_rows)
+        if not sel:
+            return
+        chosen = row_map.get(sel)
+        if not chosen:
+            return
+        if "submenu" in chosen:
+            current = chosen["submenu"]
+        elif "action" in chosen:
+            run_action(chosen["action"])
+            return
+
+
+def main():
+    arg = sys.argv[1] if len(sys.argv) > 1 else "root"
+
+    if arg == "--dump":
+        menus = load_menus()
+        for mid, node in menus.items():
+            print(f"[{mid}] {node.get('title')} ({len(node.get('items', []))} items)")
+        return
+
+    if arg == "apps":
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("fuzzel"):
+            os.execvp("fuzzel", ["fuzzel", "--prompt=Apps ❯ "])
+        print("Apps launcher requires Wayland session.")
+        return
+
+    if arg == "themes":
+        r = subprocess.run(["obuntu-theme-set", "--list"], text=True, capture_output=True, check=False)
+        rows = ["↺  Rollback Previous Theme", "↻  Cycle Next Theme"] + [
+            f"󰏘  {ln.lstrip('* ').strip()}" for ln in r.stdout.splitlines() if ln.strip()
+        ]
+        sel = pick_line("← Themes...", rows)
+        if not sel:
+            return
+        if "Rollback" in sel:
+            run_action("obuntu-theme-set --rollback")
+        elif "Cycle" in sel:
+            run_action("obuntu-theme-set --cycle")
+        else:
+            run_action(f"obuntu-theme-set {sel.split()[-1]}")
+        return
+
+    if arg == "emoji":
+        emojis = ["✅ Check", "🛡️ Shield", "⚡ Zap", "🚀 Rocket", "🔒 Lock", "⚠️ Warning", "✦ Sparkle", "🐧 Linux", "📦 Package", "🔥 Fire", "💡 Idea", "👍 Thumbs Up"]
+        sel = pick_line("Emoji ❯", emojis)
+        if sel:
+            sym = sel.split()[0]
+            subprocess.run(["wl-copy"], input=sym, text=True, check=False)
+        return
+
+    if arg == "about":
+        run_action("foot --app-id=obuntu-float --title='About Obuntu' -- bash -lc 'obuntu about; echo; fastfetch 2>/dev/null || true; read -rp \"Press Enter...\"'")
+        return
+
+    # If native Quickshell MenuOverlay is running and user didn't pass --dmenu, signal it cleanly
+    if arg in ("root", "setup", "install", "trigger", "appearance", "remove", "update", "learn", "system") \
+       and os.environ.get("WAYLAND_DISPLAY") \
+       and subprocess.run(["pgrep", "-x", "quickshell"], stdout=subprocess.DEVNULL).returncode == 0 \
+       and "--dmenu" not in sys.argv:
+        QS_TRIGGER.write_text(json.dumps({"menu": arg, "ts": os.times().elapsed}) + "\n")
+        return
+
+    navigate(arg)
+
+
+if __name__ == "__main__":
+    main()

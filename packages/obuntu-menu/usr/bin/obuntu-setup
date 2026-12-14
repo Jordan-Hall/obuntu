@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Complete Omarchy Setup Hub (Defaults, Plugins, Security, Git, Config,
+# Keyboard, Input, Region, Network + Tailscale/DNS/Hostname/Wi-Fi QR, Audio, BT, Display, Power)
+set -euo pipefail
+source /usr/lib/obuntu/common.sh
+
+mod="${1:-menu}"
+
+case "$mod" in
+  menu)
+    exec obuntu-menu setup
+    ;;
+  network|wifi)
+    obuntu_term_run "Network & Wi-Fi Setup" bash -lc "nmtui || nmcli device wifi list; read -rp 'Press Enter...'"
+    ;;
+  dns-select)
+    obuntu_term_run "DNS Configuration" bash -lc '
+      echo "=== DNS Configuration (systemd-resolved) ==="
+      resolvectl status | head -n 30
+      echo
+      echo "1) DHCP (default)   2) Cloudflare (1.1.1.1)   3) Quad9 (9.9.9.9)   4) Google (8.8.8.8)"
+      read -rp "Select DNS preset [1-4]: " opt
+      con="$(nmcli -t -f NAME connection show --active | head -n1)"
+      [[ -n "$con" ]] || { echo "No active NetworkManager connection."; read -rp "Press Enter..."; exit 0; }
+      case "$opt" in
+        1) sudo nmcli con mod "$con" ipv4.dns "" ipv4.ignore-auto-dns no ;;
+        2) sudo nmcli con mod "$con" ipv4.dns "1.1.1.1 1.0.0.1" ipv4.ignore-auto-dns yes ;;
+        3) sudo nmcli con mod "$con" ipv4.dns "9.9.9.9 149.112.112.112" ipv4.ignore-auto-dns yes ;;
+        4) sudo nmcli con mod "$con" ipv4.dns "8.8.8.8 8.8.4.4" ipv4.ignore-auto-dns yes ;;
+      esac
+      sudo nmcli con up "$con" || true
+      read -rp "Press Enter..."
+    '
+    ;;
+  hostname)
+    obuntu_term_run "Hostname Setup" bash -lc '
+      echo "Current hostname: $(hostnamectl --static)"
+      read -rp "New hostname (blank to cancel): " hn
+      [[ -n "$hn" ]] && sudo hostnamectl set-hostname "$hn" && echo "Hostname set to: $hn"
+      read -rp "Press Enter..."
+    '
+    ;;
+  wifi-qr)
+    obuntu_term_run "Wi-Fi QR Code" bash -lc "nmcli device wifi show-password 2>/dev/null || echo 'Connect to a Wi-Fi network first.'; read -rp 'Press Enter...'"
+    ;;
+  git)
+    obuntu_term_run "Git & GitHub Setup" bash -lc '
+      echo "=== Git Identity Setup ==="
+      echo "Current name:  $(git config --global user.name 2>/dev/null || echo unset)"
+      echo "Current email: $(git config --global user.email 2>/dev/null || echo unset)"
+      read -rp "Git Name (blank to keep): " gn
+      read -rp "Git Email (blank to keep): " ge
+      [[ -n "$gn" ]] && git config --global user.name "$gn"
+      [[ -n "$ge" ]] && git config --global user.email "$ge"
+      git config --global init.defaultBranch master
+      echo "Git config updated."
+      read -rp "Press Enter..."
+    '
+    ;;
+  plugins)
+    obuntu_term_run "Quickshell Plugins" bash -lc "echo '=== Obuntu Quickshell Modules ==='; ls -la /usr/share/obuntu/quickshell/; echo; echo 'User overrides: ~/.config/quickshell/obuntu/'; read -rp 'Press Enter...'"
+    ;;
+  input)
+    obuntu_term_run "Input & Touchpad" bash -lc "echo 'Edit input settings in ~/.config/hypr/user.conf (touchpad natural_scroll, tap-to-click, sensitivity, repeat_rate).'; ${EDITOR:-nvim} ~/.config/hypr/user.conf"
+    ;;
+  edit-hypr)
+    obuntu_term_run "Edit Hyprland Config" bash -lc "${EDITOR:-nvim} ~/.config/hypr/user.conf && hyprctl reload || true"
+    ;;
+  edit-foot)
+    obuntu_term_run "Edit Foot Config" bash -lc "${EDITOR:-nvim} ~/.config/foot/foot.ini"
+    ;;
+  ai-policy)
+    obuntu_term_run "AI Data Boundary Policy" bash -lc "cat /etc/obuntu/ai-policy.toml; echo; read -rp 'Edit with sudo? [y/N]: ' yn; [[ \"\$yn\" =~ ^[Yy]$ ]] && sudo ${EDITOR:-nvim} /etc/obuntu/ai-policy.toml"
+    ;;
+  audio)
+    obuntu_term_run "PipeWire Audio" bash -lc "wpctl status; echo; read -rp 'Press Enter...'"
+    ;;
+  bluetooth)
+    obuntu_term_run "Bluetooth Setup" bash -lc "bluetoothctl devices; echo 'Type: scan on | pair <MAC> | trust <MAC> | connect <MAC> | quit'; bluetoothctl"
+    ;;
+  display)
+    obuntu_term_run "Display & Monitors" bash -lc "hyprctl monitors all 2>/dev/null || true; echo; read -rp 'Press Enter...'"
+    ;;
+  gpu)
+    obuntu_term_run "GPU Diagnostics" bash -lc "obuntu-hardware gpu; read -rp 'Press Enter...'"
+    ;;
+  keyboard)
+    obuntu_term_run "Keyboard Setup" bash -lc "localectl status; echo; read -rp 'XKB layout (default gb, preserves AltGr): ' lay; lay=\${lay:-gb}; sudo localectl set-keymap \"\$lay\" || true; hyprctl keyword input:kb_layout \"\$lay\" 2>/dev/null || true; read -rp 'Press Enter...'"
+    ;;
+  locale)
+    obuntu_term_run "Region & Locale" bash -lc "localectl status; echo; timedatectl status; read -rp 'Press Enter...'"
+    ;;
+  power)
+    obuntu_term_run "Power Profiles" bash -lc "obuntu-power status; echo; read -rp 'Select profile (power-saver / balanced / performance, blank to keep): ' p; [[ -n \"\$p\" ]] && obuntu-power set \"\$p\"; read -rp 'Press Enter...'"
+    ;;
+  fingerprint)
+    obuntu_term_run "Fingerprint Setup" bash -lc "echo '=== Fingerprint (fprintd + PAM) ==='; if ! command -v fprintd-enroll >/dev/null; then echo 'Install via: obuntu-pkg install fprintd && sudo apt install -y libpam-fprintd'; else fprintd-enroll && sudo pam-auth-update --enable fprintd; fi; read -rp 'Press Enter...'"
+    ;;
+  fido2)
+    obuntu_term_run "FIDO2 / YubiKey Setup" bash -lc "echo '=== FIDO2 / Hardware Security Key ==='; echo 'PAM U2F: obuntu-pkg install libpam-u2f && mkdir -p ~/.config/Yubico && pamu2fcfg > ~/.config/Yubico/u2f_keys'; echo 'LUKS2 FIDO2: sudo systemd-cryptenroll --fido2-device=auto /dev/<luks-dev>'; systemd-cryptenroll --fido2-device=list 2>/dev/null || true; read -rp 'Press Enter...'"
+    ;;
+  qualys)
+    obuntu_term_run "Qualys Cloud Agent Setup" bash -lc "obuntu-qualys-check --setup; read -rp 'Press Enter...'"
+    ;;
+  dns)
+    obuntu_term_run "DNS & Timezone" bash -lc "resolvectl status 2>/dev/null | head -n 35; echo; timedatectl status; read -rp 'Press Enter...'"
+    ;;
+  printers)
+    obuntu_term_run "Printers" bash -lc "lpstat -p -d 2>/dev/null || echo 'CUPS not installed.'; read -rp 'Press Enter...'"
+    ;;
+  firmware)
+    obuntu_term_run "Firmware Updates (fwupd)" bash -lc "fwupdmgr refresh --force || true; fwupdmgr get-updates || true; read -rp 'Apply firmware updates now? [y/N]: ' yn; [[ \"\$yn\" =~ ^[Yy]$ ]] && sudo fwupdmgr update; read -rp 'Press Enter...'"
+    ;;
+  profile)
+    obuntu_term_run "Obuntu Profile" bash -lc "echo 'Current profile: '$(obuntu profile); read -rp 'Switch profile (standard / developer / enterprise): ' p; [[ -n \"\$p\" ]] && obuntu profile \"\$p\"; read -rp 'Press Enter...'"
+    ;;
+  docs-ceplus)
+    obuntu_term_run "CE+ & Qualys Compliance Guide" bash -lc "obuntu-diag --ai; read -rp 'Press Enter...'"
+    ;;
+  *)
+    exec obuntu-menu setup
+    ;;
+esac

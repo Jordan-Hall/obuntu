@@ -1,0 +1,7 @@
+include=~/.config/obuntu/current/mako-colors
+font=Inter 11
+border-radius=8
+border-size=2
+default-timeout=5000
+margin=12
+padding=12

@@ -1,6 +1,0 @@
-[terminal]
-vt = 1
-
-[default_session]
-command = "tuigreet --time --remember --remember-user-session --asterisks --greeting 'Ubu-Orm 26.04 LTS (Official Ubuntu Base | CE+ Hardened)' --cmd /usr/bin/ubu-orm-session"
-user = "_greetd"

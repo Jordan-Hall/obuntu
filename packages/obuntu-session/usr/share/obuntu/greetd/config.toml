@@ -1,0 +1,6 @@
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --remember-user-session --asterisks --greeting 'Obuntu 26.04 LTS (Official Ubuntu Base | CE+ Hardened)' --cmd /usr/bin/obuntu-session"
+user = "_greetd"

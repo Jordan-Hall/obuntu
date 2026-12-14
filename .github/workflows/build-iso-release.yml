@@ -1,4 +1,4 @@
-name: Build & Publish Bootable Ubu-Orm Ubuntu 26.04 LTS ISO
+name: Build & Publish Bootable Obuntu Ubuntu 26.04 LTS ISO
 
 on:
   push:
@@ -22,13 +22,13 @@ jobs:
 
       - name: Build Quickshell .deb, modular .debs & signed APT repository
         env:
-          UBU_ORM_GPG_PRIVATE_KEY: ${{ secrets.UBU_ORM_GPG_PRIVATE_KEY }}
+          OBUNTU_GPG_PRIVATE_KEY: ${{ secrets.OBUNTU_GPG_PRIVATE_KEY }}
         run: |
           ./scripts/build-quickshell-deb.sh
           ./scripts/build-debs.sh
           ./scripts/build-apt-repo.sh
 
-      - name: Build bootable Ubu-Orm Ubuntu 26.04.1 LTS ISO
+      - name: Build bootable Obuntu Ubuntu 26.04.1 LTS ISO
         run: ./scripts/build-iso.sh
 
       - name: Verify ISO UEFI Secure Boot, El Torito, autoinstall & embedded APT repo
@@ -40,16 +40,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          split -b 1800M -d ubu-orm-26.04.1-desktop-amd64.iso ubu-orm-26.04.1-desktop-amd64.iso.part.
-          sha256sum ubu-orm-26.04.1-desktop-amd64.iso.part.* >> ubu-orm-26.04.1-desktop-amd64.iso.sha256
+          split -b 1800M -d obuntu-26.04.1-desktop-amd64.iso obuntu-26.04.1-desktop-amd64.iso.part.
+          sha256sum obuntu-26.04.1-desktop-amd64.iso.part.* >> obuntu-26.04.1-desktop-amd64.iso.sha256
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" --clobber \
-              ubu-orm-26.04.1-desktop-amd64.iso.part.* \
-              ubu-orm-26.04.1-desktop-amd64.iso.sha256
+              obuntu-26.04.1-desktop-amd64.iso.part.* \
+              obuntu-26.04.1-desktop-amd64.iso.sha256
           else
             gh release create "${GITHUB_REF_NAME}" \
-              ubu-orm-26.04.1-desktop-amd64.iso.part.* \
-              ubu-orm-26.04.1-desktop-amd64.iso.sha256 \
-              --title "Ubu-Orm ${GITHUB_REF_NAME} (Ubuntu 26.04.1 LTS Desktop)" \
-              --notes "Reassemble ISO with: \`cat ubu-orm-26.04.1-desktop-amd64.iso.part.* > ubu-orm-26.04.1-desktop-amd64.iso && sha256sum -c ubu-orm-26.04.1-desktop-amd64.iso.sha256\`"
+              obuntu-26.04.1-desktop-amd64.iso.part.* \
+              obuntu-26.04.1-desktop-amd64.iso.sha256 \
+              --title "Obuntu ${GITHUB_REF_NAME} (Ubuntu 26.04.1 LTS Desktop)" \
+              --notes "Reassemble ISO with: \`cat obuntu-26.04.1-desktop-amd64.iso.part.* > obuntu-26.04.1-desktop-amd64.iso && sha256sum -c obuntu-26.04.1-desktop-amd64.iso.sha256\`"
           fi

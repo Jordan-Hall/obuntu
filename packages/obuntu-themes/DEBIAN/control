@@ -1,0 +1,12 @@
+Package: obuntu-themes
+Version: 1.0.0-1~26.04
+Section: x11
+Priority: optional
+Architecture: all
+Maintainer: Obuntu Maintainers <security@obuntu.local>
+Depends: obuntu-base, python3, libglib2.0-bin
+Description: Unified Omarchy-style theming engine with 16 coordinated themes
+ Single-source-of-truth TOML palette engine generating live-reloaded themes
+ for Hyprland, Hyprlock, Quickshell, Waybar, Mako, Fuzzel, Foot, Ghostty,
+ Starship, Btop, Tmux, Neovim, GTK, and Qt6. Supports live switching,
+ wallpaper generation, dark/light mode cycling, and rollback.

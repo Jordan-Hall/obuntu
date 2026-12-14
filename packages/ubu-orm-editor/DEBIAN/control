@@ -1,9 +1,0 @@
-Package: ubu-orm-editor
-Version: 1.0.0-1~26.04
-Section: editors
-Priority: optional
-Architecture: all
-Maintainer: Ubu-Orm Maintainers <security@ubu-orm.local>
-Depends: ubu-orm-base, neovim, git, ripgrep
-Description: Theme-synchronised Neovim configuration for Ubu-Orm
- Installs Neovim with clean Omarchy defaults synced to the active Ubu-Orm theme.

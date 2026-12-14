@@ -1,0 +1,28 @@
+@import url("~/.config/obuntu/current/waybar-colors.css");
+
+* {
+  font-family: "Inter", "JetBrains Mono", sans-serif;
+  font-size: 12px;
+  border: none;
+  min-height: 0;
+}
+
+window#waybar {
+  background: @bg;
+  color: @fg;
+  border: 1px solid @border;
+  border-radius: 8px;
+}
+
+#custom-menu, #custom-quick, #custom-ceplus, #custom-aidiag, #clock, #pulseaudio, #network, #battery, #custom-power, #workspaces button {
+  background: @surface;
+  color: @fg;
+  border-radius: 5px;
+  padding: 2px 8px;
+  margin: 4px 3px;
+}
+
+#custom-menu { color: @accent; font-weight: bold; }
+#workspaces button.active { background: @accent; color: @bg; font-weight: bold; }
+#custom-ceplus { color: @green; font-weight: bold; }
+#custom-aidiag { color: @accent2; font-weight: bold; }

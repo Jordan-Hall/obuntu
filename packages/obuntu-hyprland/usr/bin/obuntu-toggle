@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Omarchy desktop behaviour toggles (layout, nightlight, presentation/DND, animations, gaps, focus)
+set -euo pipefail
+source /usr/lib/obuntu/common.sh
+
+STATE_DIR="${OBUNTU_USER_STATE}/toggles"
+mkdir -p "${STATE_DIR}"
+
+action="${1:-menu}"
+
+case "$action" in
+  layout)
+    cur="$(hyprctl getoption general:layout -j 2>/dev/null | jq -r '.str' || echo dwindle)"
+    next="master"
+    [[ "$cur" == "master" ]] && next="dwindle"
+    hyprctl keyword general:layout "$next" >/dev/null 2>&1 || true
+    obuntu_notify "Layout Switched" "Active layout: ${next}"
+    ;;
+  nightlight)
+    if pgrep -x gammastep >/dev/null 2>&1 || pgrep -x wlsunset >/dev/null 2>&1 || pgrep -x hyprsunset >/dev/null 2>&1; then
+      pkill -x hyprsunset gammastep wlsunset 2>/dev/null || true
+      rm -f "${STATE_DIR}/nightlight"
+      obuntu_notify "Night-Light" "Disabled (neutral colour temperature)"
+    else
+      if command -v hyprsunset >/dev/null 2>&1; then
+        nohup hyprsunset -t 4000 >/dev/null 2>&1 &
+      elif command -v wlsunset >/dev/null 2>&1; then
+        nohup wlsunset -T 4500 -t 3800 >/dev/null 2>&1 &
+      fi
+      touch "${STATE_DIR}/nightlight"
+      obuntu_notify "Night-Light" "Enabled (warm 4000K)"
+    fi
+    ;;
+  presentation|dnd)
+    if [[ -f "${STATE_DIR}/presentation" ]]; then
+      rm -f "${STATE_DIR}/presentation"
+      makoctl mode -r do-not-disturb 2>/dev/null || true
+      if ! pgrep -x hypridle >/dev/null 2>&1; then
+        nohup hypridle >/dev/null 2>&1 &
+      fi
+      obuntu_notify "Presentation / DND" "Disabled (CE+ screen lock & notifications restored)"
+    else
+      touch "${STATE_DIR}/presentation"
+      makoctl mode -a do-not-disturb 2>/dev/null || true
+      obuntu_notify "Presentation / DND" "Enabled (notifications silenced; CE+ idle lock remains active in Enterprise profile)"
+      if [[ "$(obuntu_profile)" != "enterprise" ]]; then
+        pkill -x hypridle 2>/dev/null || true
+      fi
+    fi
+    ;;
+  animations)
+    cur="$(hyprctl getoption animations:enabled -j 2>/dev/null | jq -r '.int' || echo 1)"
+    if [[ "$cur" == "1" ]]; then
+      hyprctl keyword animations:enabled 0 >/dev/null 2>&1 || true
+      obuntu_notify "Animations" "Disabled (maximum snappiness)"
+    else
+      hyprctl keyword animations:enabled 1 >/dev/null 2>&1 || true
+      obuntu_notify "Animations" "Enabled"
+    fi
+    ;;
+  gaps)
+    cur="$(hyprctl getoption general:gaps_in -j 2>/dev/null | jq -r '.custom' | awk '{print $1}' || echo 5)"
+    if [[ "$cur" == "0" ]]; then
+      hyprctl --batch "keyword general:gaps_in 5 ; keyword general:gaps_out 10 ; keyword decoration:rounding 8" >/dev/null 2>&1 || true
+      obuntu_notify "Window Gaps" "Restored (Omarchy standard)"
+    else
+      hyprctl --batch "keyword general:gaps_in 0 ; keyword general:gaps_out 0 ; keyword decoration:rounding 0" >/dev/null 2>&1 || true
+      obuntu_notify "Window Gaps" "Focus Mode (zero gaps)"
+    fi
+    ;;
+  opacity)
+    cur="$(hyprctl getoption decoration:inactive_opacity -j 2>/dev/null | jq -r '.float' || echo 0.96)"
+    if [[ "$cur" == "1" || "$cur" == "1.000000" ]]; then
+      hyprctl keyword decoration:inactive_opacity 0.94 >/dev/null 2>&1 || true
+      obuntu_notify "Inactive Opacity" "Subtle translucency (0.94)"
+    else
+      hyprctl keyword decoration:inactive_opacity 1.0 >/dev/null 2>&1 || true
+      obuntu_notify "Inactive Opacity" "Opaque (1.0)"
+    fi
+    ;;
+  *)
+    echo "Usage: obuntu-toggle {layout|nightlight|presentation|animations|gaps|opacity}"
+    ;;
+esac

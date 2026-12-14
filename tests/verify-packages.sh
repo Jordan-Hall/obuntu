@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end verification inside a pristine official ubuntu:26.04 container:
-# - Installs our GPG-signed APT repo & full ubu-orm-enterprise metapackage
+# - Installs our GPG-signed APT repo & full obuntu-enterprise metapackage
 # - Verifies Quickshell binary, Hyprland, zero GNOME bloat, genuine Ubuntu /etc/os-release,
 #   16 themes, hotkeys, Qualys check, AI & CE+ diagnostics, evidence export, and APT policy.
 set -euo pipefail
@@ -18,7 +18,7 @@ PY
 
 echo "[test] Running full end-to-end install & verification in clean official ubuntu:26.04..."
 docker run --rm \
-  -v "${ROOT_DIR}/build/apt-repo:/ubu-orm-repo:ro" \
+  -v "${ROOT_DIR}/build/apt-repo:/obuntu-repo:ro" \
   ubuntu:26.04 bash -lc '
     set -euo pipefail
     export DEBIAN_FRONTEND=noninteractive
@@ -26,23 +26,23 @@ docker run --rm \
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends ca-certificates gnupg >/dev/null
 
-    mkdir -p /etc/apt/keyrings /etc/ubu-orm
-    cp /ubu-orm-repo/ubu-orm-archive-keyring.gpg /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
-    chmod 0644 /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+    mkdir -p /etc/apt/keyrings /etc/obuntu
+    cp /obuntu-repo/obuntu-archive-keyring.gpg /etc/apt/keyrings/obuntu-archive-keyring.gpg
+    chmod 0644 /etc/apt/keyrings/obuntu-archive-keyring.gpg
 
-    cat > /etc/apt/sources.list.d/ubu-orm.sources <<EOF
+    cat > /etc/apt/sources.list.d/obuntu.sources <<EOF
 Types: deb
-URIs: file:/ubu-orm-repo
+URIs: file:/obuntu-repo
 Suites: resolute
 Components: main
-Signed-By: /etc/apt/keyrings/ubu-orm-archive-keyring.gpg
+Signed-By: /etc/apt/keyrings/obuntu-archive-keyring.gpg
 EOF
 
     echo "[1/9] Verifying GPG-signed APT repository update..."
     apt-get update
 
-    echo "[2/9] Installing full ubu-orm-enterprise metapackage (includes Quickshell + Hyprland + CE+ policy)..."
-    apt-get install -y ubu-orm-enterprise
+    echo "[2/9] Installing full obuntu-enterprise metapackage (includes Quickshell + Hyprland + CE+ policy)..."
+    apt-get install -y obuntu-enterprise
 
     echo "[3/9] Verifying official Ubuntu 26.04 LTS identity intact (Qualys Cloud Agent requirement)..."
     grep -q "^ID=ubuntu" /etc/os-release
@@ -69,35 +69,35 @@ EOF
     command -v ghostty
 
     echo "[6/9] Verifying Theme Engine (16 themes) & User Init..."
-    /usr/lib/ubu-orm/init-user.sh
-    test "$(ubu-orm-theme-set --list | wc -l)" -ge 16
-    ubu-orm-theme-set --no-reload tokyo-night
-    ubu-orm-theme-set --no-reload crown-enterprise
-    ubu-orm-theme-set --no-reload --rollback
-    test -f ~/.config/ubu-orm/current/shell.json
-    test -f ~/.config/ubu-orm/current/hyprland.conf
-    test -f ~/.config/ubu-orm/current/foot-colors.ini
+    /usr/lib/obuntu/init-user.sh
+    test "$(obuntu-theme-set --list | wc -l)" -ge 16
+    obuntu-theme-set --no-reload tokyo-night
+    obuntu-theme-set --no-reload crown-enterprise
+    obuntu-theme-set --no-reload --rollback
+    test -f ~/.config/obuntu/current/shell.json
+    test -f ~/.config/obuntu/current/hyprland.conf
+    test -f ~/.config/obuntu/current/foot-colors.ini
 
     echo "[7/9] Verifying Omarchy Menu Tree, Tailscale, Hotkeys & Approved APT Catalogue policy..."
-    ubu-orm-menu --dump | grep -q "\[setup.security\]"
-    ubu-orm-menu --dump | grep -q "\[install.service\]"
-    ubu-orm-menu --dump | grep -q "\[trigger.capture\]"
-    command -v ubu-orm-tailscale
-    test "$(ubu-orm-hotkeys --plain | wc -l)" -ge 50
-    ubu-orm-pkg list | grep -q "thunar"
-    if ubu-orm-pkg install some-unapproved-package 2>/dev/null; then
+    obuntu-menu --dump | grep -q "\[setup.security\]"
+    obuntu-menu --dump | grep -q "\[install.service\]"
+    obuntu-menu --dump | grep -q "\[trigger.capture\]"
+    command -v obuntu-tailscale
+    test "$(obuntu-hotkeys --plain | wc -l)" -ge 50
+    obuntu-pkg list | grep -q "thunar"
+    if obuntu-pkg install some-unapproved-package 2>/dev/null; then
       echo "FAIL: Enterprise policy should block unapproved packages!" >&2
       exit 1
     fi
 
     echo "[8/9] Verifying Qualys Cloud Agent readiness check..."
-    ubu-orm-qualys-check
+    obuntu-qualys-check
 
     echo "[9/9] Verifying AI Diagnostics, CE+ Audit JSON & Assessor Evidence Bundle..."
-    ubu-orm-diag --json | jq -e ".os_pretty and .qualys_ready == true and (.checks | length >= 10)" >/dev/null
-    ubu-orm-diag --ai
-    ubu-orm-diag --evidence
-    ls -la ~/ubu-orm-ceplus-evidence-*
+    obuntu-diag --json | jq -e ".os_pretty and .qualys_ready == true and (.checks | length >= 10)" >/dev/null
+    obuntu-diag --ai
+    obuntu-diag --evidence
+    ls -la ~/obuntu-ceplus-evidence-*
 
     echo "=== ALL END-TO-END PACKAGE, QUICKSHELL, QUALYS & CE+ TESTS PASSED ==="
   '

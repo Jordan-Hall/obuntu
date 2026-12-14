@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /usr/lib/obuntu/common.sh
+
+SNAP_DIR="${OBUNTU_USER_STATE}/snapshots"
+mkdir -p "$SNAP_DIR"
+
+case "${1:-list}" in
+  snapshot)
+    name="${2:-snap-$(date +%Y%m%d-%H%M%S)}"
+    out="${SNAP_DIR}/${name}.tar.gz"
+    tar -czf "$out" -C "${XDG_CONFIG_HOME:-$HOME/.config}" hypr obuntu foot waybar mako fuzzel starship.toml 2>/dev/null || true
+    echo "Snapshot saved: ${out}"
+    obuntu_notify "Config Snapshot Saved" "${name}"
+    ;;
+  list)
+    ls -lh "$SNAP_DIR"/*.tar.gz 2>/dev/null || echo "No snapshots yet."
+    ;;
+  restore)
+    file="${SNAP_DIR}/${2:?Snapshot name required}.tar.gz"
+    [[ -f "$file" ]] || { echo "Snapshot not found: $file" >&2; exit 1; }
+    tar -xzf "$file" -C "${XDG_CONFIG_HOME:-$HOME/.config}"
+    hyprctl reload >/dev/null 2>&1 || true
+    echo "Restored snapshot: $2"
+    obuntu_notify "Snapshot Restored" "$2"
+    ;;
+  menu)
+    obuntu_term_run "Obuntu Recovery" bash -lc "echo '=== Config Snapshots ==='; obuntu-recovery list; echo; echo 'Create:  obuntu-recovery snapshot <name>'; echo 'Restore: obuntu-recovery restore <name>'; read -rp 'Press Enter...'"
+    ;;
+  *)
+    echo "Usage: obuntu-recovery {snapshot [name]|list|restore <name>|menu}"
+    ;;
+esac

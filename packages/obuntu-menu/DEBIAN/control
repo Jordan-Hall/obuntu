@@ -1,0 +1,13 @@
+Package: obuntu-menu
+Version: 1.0.0-1~26.04
+Section: x11
+Priority: optional
+Architecture: all
+Maintainer: Obuntu Maintainers <security@obuntu.local>
+Depends: obuntu-base, fuzzel, fzf, jq, qrencode, zbar-tools
+Description: Unified Omarchy command palette, Quick Actions, Setup & Security menus
+ Provides Super+Space unified command menu, Quick Actions palette, Omarchy
+ Setup Hub (Wi-Fi, Audio, Bluetooth, Displays, Keyboard/AltGr, Power, FIDO2,
+ Fingerprint, DNS/VPN, Printers, Timezone), Security & CE+ Hub (LUKS2, UFW,
+ AppArmor, Qualys, CE+ audit, USB policy, Screen Lock), and approved APT
+ software catalogue.

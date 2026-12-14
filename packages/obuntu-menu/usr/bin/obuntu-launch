@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Smart launcher for browser, private browser, email, files (zero GNOME bloat!)
+set -euo pipefail
+
+target="${1:-}"
+case "$target" in
+  browser)
+    for b in chromium google-chrome firefox brave-browser; do
+      command -v "$b" >/dev/null 2>&1 && exec "$b"
+    done
+    exec xdg-open https://ubuntu.com
+    ;;
+  browser-private)
+    if command -v chromium >/dev/null 2>&1; then exec chromium --incognito
+    elif command -v google-chrome >/dev/null 2>&1; then exec google-chrome --incognito
+    elif command -v firefox >/dev/null 2>&1; then exec firefox --private-window
+    fi
+    ;;
+  email)
+    if command -v thunderbird >/dev/null 2>&1; then exec thunderbird
+    else exec obuntu-webapp launch outlook
+    fi
+    ;;
+  files)
+    if command -v thunar >/dev/null 2>&1; then exec thunar
+    elif command -v yazi >/dev/null 2>&1; then exec foot -e yazi
+    else exec foot
+    fi
+    ;;
+  *)
+    echo "Usage: obuntu-launch {browser|browser-private|email|files}" >&2
+    exit 1
+    ;;
+esac

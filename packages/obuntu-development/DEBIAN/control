@@ -1,0 +1,11 @@
+Package: obuntu-development
+Version: 1.0.0-1~26.04
+Section: devel
+Priority: optional
+Architecture: all
+Maintainer: Obuntu Maintainers <security@obuntu.local>
+Depends: obuntu-base, git, build-essential, python3-venv, curl, jq
+Recommends: gh, podman, golang-go, clang, sqlite3
+Description: Managed developer environment profiles for Obuntu
+ Provides managed setup profiles for Rust, .NET, Python (uv/venv), Node.js,
+ Go, Docker/Podman containers, Kubernetes, and database clients.
