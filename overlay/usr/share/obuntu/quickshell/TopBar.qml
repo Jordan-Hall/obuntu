@@ -5,6 +5,8 @@ import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 
+// Razor-thin 24px flush edge-to-edge Omarchy Quattro top bar
+// Zero pill boxes, pure monochrome Nerd Font glyphs, silent-until-needed status dots
 PanelWindow {
     id: bar
     required property var theme
@@ -16,14 +18,19 @@ PanelWindow {
         left: true
         right: true
     }
-    implicitHeight: 34
-    color: "transparent"
+    implicitHeight: 24
+    color: bar.theme.bg
 
     property string clockText: Qt.formatDateTime(new Date(), "ddd dd MMM  HH:mm")
-    property string netText: "Net"
-    property string volText: "Vol"
+    property string netText: ""
+    property string volText: ""
     property string batText: ""
     property bool dictateActive: false
+    property bool aiLive: false
+
+    readonly property int aiCount: (bar.monState.ai && bar.monState.ai.active_count) ? bar.monState.ai.active_count : 0
+    readonly property bool hasAlert: (bar.monState.status && bar.monState.status !== "OK") || ((bar.diagState.pending_security || 0) > 0)
+    readonly property int ramPct: Math.round((bar.monState.memory && bar.monState.memory.used_pct) || 0)
 
     Timer {
         interval: 5000
@@ -40,19 +47,21 @@ PanelWindow {
         id: statusProc
         command: ["bash", "-lc", "
             vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{if($3==\"[MUTED]\") print \"MUTE\"; else printf \"%d%%\", $2*100}');
-            net=$(nmcli -t -f TYPE,STATE,CONNECTION dev 2>/dev/null | awk -F: '$2==\"connected\"{print $3; exit}');
+            net=$(nmcli -t -f STATE,CONNECTION dev 2>/dev/null | awk -F: '$1==\"connected\"{print $2; exit}');
             bat=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1);
             dic=$(test -f /tmp/obuntu-dictate.pid && echo 1 || echo 0);
-            printf '%s|%s|%s|%s' \"${vol:-—}\" \"${net:-Offline}\" \"${bat:-}\" \"$dic\"
+            ail=$(test -f /tmp/obuntu-ai-active.json && echo 1 || echo 0);
+            printf '%s|%s|%s|%s|%s' \"${vol:-}\" \"${net:-}\" \"${bat:-}\" \"$dic\" \"$ail\"
         "]
         stdout: SplitParser {
             onRead: data => {
                 const parts = data.trim().split("|");
-                if (parts.length >= 4) {
+                if (parts.length >= 5) {
                     bar.volText = parts[0];
                     bar.netText = parts[1];
                     bar.batText = parts[2] ? (parts[2] + "%") : "";
                     bar.dictateActive = parts[3] === "1";
+                    bar.aiLive = parts[4] === "1";
                 }
             }
         }
@@ -62,279 +71,217 @@ PanelWindow {
         Quickshell.execDetached(["bash", "-lc", cmd]);
     }
 
+    // Crisp 1px bottom hairline
     Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: bar.theme.border
+    }
+
+    RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 8
-        anchors.rightMargin: 8
-        anchors.topMargin: 4
-        radius: 8
-        color: bar.theme.bg
-        border.color: bar.theme.border
-        border.width: 1
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
+        spacing: 12
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 8
+        // LEFT: Minimal Obuntu glyph + dynamic Workspaces (1-5 default, 6-10 when focused)
+        Text {
+            text: "◈"
+            color: menuMa.containsMouse ? bar.theme.cyan : bar.theme.accent
+            font.family: "JetBrains Mono"
+            font.pixelSize: 13
+            font.bold: true
+            MouseArea {
+                id: menuMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: bar.runCmd("obuntu-menu")
+            }
+        }
 
-            // LEFT: Omarchy / Obuntu Unified Menu + Workspaces
-            Rectangle {
-                implicitHeight: 22
-                implicitWidth: menuLbl.implicitWidth + 14
-                radius: 5
-                color: menuMa.containsMouse ? bar.theme.accent : bar.theme.surface
-                Text {
-                    id: menuLbl
-                    anchors.centerIn: parent
-                    text: "◈ Obuntu"
-                    color: menuMa.containsMouse ? bar.theme.bg : bar.theme.accent
-                    font.pixelSize: 12
-                    font.bold: true
+        Row {
+            spacing: 2
+            Repeater {
+                model: 10
+                delegate: Item {
+                    readonly property int wsId: index + 1
+                    readonly property bool isFocused: Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id === wsId
+                    readonly property bool isVisible: wsId <= 5 || isFocused
+                    visible: isVisible
+                    implicitWidth: isVisible ? 18 : 0
+                    implicitHeight: 24
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: wsId === 10 ? "0" : wsId.toString()
+                        color: isFocused ? bar.theme.fg : bar.theme.muted
+                        font.family: "JetBrains Mono"
+                        font.pixelSize: 11
+                        font.bold: isFocused
+                    }
+                    Rectangle {
+                        visible: isFocused
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: 3
+                        anchors.rightMargin: 3
+                        height: 2
+                        color: bar.theme.accent
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Hyprland.dispatch("workspace " + wsId)
+                    }
                 }
+            }
+        }
+
+        // Silent-until-active Dictation dot
+        Text {
+            visible: bar.dictateActive
+            text: "● DICT"
+            color: bar.theme.red
+            font.family: "JetBrains Mono"
+            font.pixelSize: 11
+            font.bold: true
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: bar.runCmd("obuntu-dictate stop")
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        // CENTRE: Bare crisp Omarchy clock
+        Text {
+            text: bar.clockText
+            color: bar.theme.fg
+            font.family: "JetBrains Mono"
+            font.pixelSize: 11
+            font.bold: true
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: bar.runCmd("obuntu-quick-actions")
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        // RIGHT: Minimal monochrome glyphs + silent-until-needed AI & System alert dots
+        Row {
+            spacing: 12
+
+            // Active AI / Local Model indicator (lights up cyan when active, subtle click for Super+A)
+            Text {
+                text: (bar.aiLive || bar.aiCount > 0)
+                    ? ("✦ " + Math.max(1, bar.aiCount))
+                    : "✦"
+                color: (bar.aiLive || bar.aiCount > 0) ? bar.theme.cyan : bar.theme.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                font.bold: (bar.aiLive || bar.aiCount > 0)
                 MouseArea {
-                    id: menuMa
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) bar.runCmd("obuntu-ai scratchpad");
+                        else bar.runCmd("obuntu-ai overlay");
+                    }
+                }
+            }
+
+            // Silent-until-needed Security / System Alert dot (click -> AI Triage / Security)
+            Text {
+                visible: bar.hasAlert
+                text: (bar.diagState.pending_security || 0) > 0
+                    ? ("● " + bar.diagState.pending_security + " sec")
+                    : "● alert"
+                color: bar.theme.yellow
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                font.bold: true
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.runCmd((bar.diagState.pending_security || 0) > 0 ? "obuntu-security" : "obuntu-ai triage")
+                }
+            }
+
+            // Subtle RAM telemetry (muted normally, red >= 85%)
+            Text {
+                text: "󰍛 " + bar.ramPct + "%"
+                color: bar.ramPct >= 85 ? bar.theme.red : bar.theme.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                font.bold: bar.ramPct >= 85
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.runCmd("obuntu-setup mem")
+                }
+            }
+
+            // Audio
+            Text {
+                visible: bar.volText !== ""
+                text: (bar.volText === "MUTE" ? "󰖁 " : "󰕾 ") + bar.volText
+                color: bar.volText === "MUTE" ? bar.theme.muted : bar.theme.fg
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.runCmd("obuntu-setup audio")
+                }
+            }
+
+            // Network
+            Text {
+                text: bar.netText ? ("󰖩 " + bar.netText) : "󰖪"
+                color: bar.netText ? bar.theme.fg : bar.theme.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.runCmd("obuntu-setup network")
+                }
+            }
+
+            // Battery (only on laptops)
+            Text {
+                visible: bar.batText !== ""
+                text: "󰁹 " + bar.batText
+                color: bar.theme.fg
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.runCmd("obuntu-setup power")
+                }
+            }
+
+            // Power glyph
+            Text {
+                text: "󰐥"
+                color: pwrMa.containsMouse ? bar.theme.red : bar.theme.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 12
+                MouseArea {
+                    id: pwrMa
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: bar.runCmd("obuntu-menu")
-                }
-            }
-
-            // Workspaces 1..10
-            Row {
-                spacing: 4
-                Repeater {
-                    model: 10
-                    delegate: Rectangle {
-                        readonly property int wsId: index + 1
-                        readonly property bool isFocused: Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id === wsId
-                        implicitWidth: isFocused ? 24 : 18
-                        implicitHeight: 20
-                        radius: 4
-                        color: isFocused ? bar.theme.accent : bar.theme.surface
-                        Text {
-                            anchors.centerIn: parent
-                            text: wsId === 10 ? "0" : wsId.toString()
-                            color: isFocused ? bar.theme.bg : bar.theme.muted
-                            font.pixelSize: 11
-                            font.bold: isFocused
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: Hyprland.dispatch("workspace " + wsId)
-                        }
-                    }
-                }
-            }
-
-            // Quick Actions button (Super+Ctrl+Alt+Space)
-            Rectangle {
-                implicitHeight: 22
-                implicitWidth: qaLbl.implicitWidth + 12
-                radius: 5
-                color: qaMa.containsMouse ? bar.theme.accent2 : bar.theme.surface
-                Text {
-                    id: qaLbl
-                    anchors.centerIn: parent
-                    text: "⚡ Quick"
-                    color: qaMa.containsMouse ? bar.theme.bg : bar.theme.fg
-                    font.pixelSize: 11
-                }
-                MouseArea {
-                    id: qaMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: bar.runCmd("obuntu-quick-actions")
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            // CENTRE: Clock + Instant Update / CE+ Status + Dictation Pill
-            Row {
-                spacing: 8
-
-                Rectangle {
-                    visible: bar.dictateActive
-                    implicitHeight: 22
-                    implicitWidth: dicLbl.implicitWidth + 12
-                    radius: 5
-                    color: bar.theme.red
-                    Text {
-                        id: dicLbl
-                        anchors.centerIn: parent
-                        text: "● DICTATING"
-                        color: bar.theme.bg
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-dictate stop")
-                    }
-                }
-
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: clkLbl.implicitWidth + 16
-                    radius: 5
-                    color: bar.theme.surface
-                    Text {
-                        id: clkLbl
-                        anchors.centerIn: parent
-                        text: bar.clockText
-                        color: bar.theme.fg
-                        font.pixelSize: 12
-                        font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-menu utilities")
-                    }
-                }
-
-                // CE+ & Instant Updates indicator
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: ceLbl.implicitWidth + 12
-                    radius: 5
-                    color: (bar.diagState.pending_security || 0) > 0 ? bar.theme.yellow : bar.theme.surface
-                    Text {
-                        id: ceLbl
-                        anchors.centerIn: parent
-                        text: (bar.diagState.pending_security || 0) > 0
-                            ? ("↑ " + bar.diagState.pending_security + " Sec")
-                            : ("🛡 CE+ " + (bar.diagState.ce_status || "OK"))
-                        color: (bar.diagState.pending_security || 0) > 0 ? bar.theme.bg : bar.theme.green
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-security")
-                    }
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            // RIGHT: Live RAM Monitor + AI Diagnostics + Audio + Network + Battery + Power
-            Row {
-                spacing: 6
-
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: ramLbl.implicitWidth + 12
-                    radius: 5
-                    color: (bar.monState.memory && bar.monState.memory.used_pct >= 85) ? bar.theme.red : bar.theme.surface
-                    Text {
-                        id: ramLbl
-                        anchors.centerIn: parent
-                        text: "RAM " + Math.round((bar.monState.memory && bar.monState.memory.used_pct) || 0) + "%"
-                        color: (bar.monState.memory && bar.monState.memory.used_pct >= 85) ? bar.theme.bg : bar.theme.muted
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-setup mem")
-                    }
-                }
-
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: aiLbl.implicitWidth + 12
-                    radius: 5
-                    color: aiMa.containsMouse ? bar.theme.accent2 : bar.theme.surface
-                    Text {
-                        id: aiLbl
-                        anchors.centerIn: parent
-                        text: "✦ AI Diag"
-                        color: aiMa.containsMouse ? bar.theme.bg : bar.theme.cyan
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: aiMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: bar.runCmd("obuntu-diag --interactive")
-                    }
-                }
-
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: volLbl.implicitWidth + 12
-                    radius: 5
-                    color: bar.theme.surface
-                    Text {
-                        id: volLbl
-                        anchors.centerIn: parent
-                        text: "🔊 " + bar.volText
-                        color: bar.theme.fg
-                        font.pixelSize: 11
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-setup audio")
-                    }
-                }
-
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: netLbl.implicitWidth + 12
-                    radius: 5
-                    color: bar.theme.surface
-                    Text {
-                        id: netLbl
-                        anchors.centerIn: parent
-                        text: "🌐 " + bar.netText
-                        color: bar.theme.fg
-                        font.pixelSize: 11
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-setup network")
-                    }
-                }
-
-                Rectangle {
-                    visible: bar.batText !== ""
-                    implicitHeight: 22
-                    implicitWidth: batLbl.implicitWidth + 12
-                    radius: 5
-                    color: bar.theme.surface
-                    Text {
-                        id: batLbl
-                        anchors.centerIn: parent
-                        text: "⚡ " + bar.batText
-                        color: bar.theme.green
-                        font.pixelSize: 11
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: bar.runCmd("obuntu-setup power")
-                    }
-                }
-
-                Rectangle {
-                    implicitHeight: 22
-                    implicitWidth: pwrLbl.implicitWidth + 12
-                    radius: 5
-                    color: pwrMa.containsMouse ? bar.theme.red : bar.theme.surface
-                    Text {
-                        id: pwrLbl
-                        anchors.centerIn: parent
-                        text: "⏻"
-                        color: pwrMa.containsMouse ? bar.theme.bg : bar.theme.fg
-                        font.pixelSize: 12
-                    }
-                    MouseArea {
-                        id: pwrMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: bar.runCmd("obuntu-menu system")
-                    }
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.runCmd("obuntu-menu system")
                 }
             }
         }

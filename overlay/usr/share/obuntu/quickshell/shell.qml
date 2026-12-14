@@ -7,13 +7,13 @@ ShellRoot {
 
     // Live theme state synced from ~/.config/obuntu/current/shell.json
     property var theme: ({
-        bg: "#0f172a",
-        surface: "#1e293b",
-        fg: "#f1f5f9",
-        muted: "#94a3b8",
+        bg: "#0b0f17",
+        surface: "#161d2b",
+        fg: "#e6edf3",
+        muted: "#7d8590",
         accent: "#38bdf8",
         accent2: "#22c55e",
-        border: "#334155",
+        border: "#263042",
         red: "#f43f5e",
         green: "#10b981",
         yellow: "#f59e0b",
@@ -37,9 +37,7 @@ ShellRoot {
         onLoaded: {
             try {
                 const parsed = JSON.parse(text());
-                if (parsed && parsed.colors) {
-                    root.theme = parsed.colors;
-                }
+                if (parsed && parsed.colors) root.theme = parsed.colors;
             } catch (e) {}
         }
     }
@@ -52,18 +50,17 @@ ShellRoot {
         onLoaded: {
             try {
                 const parsed = JSON.parse(text());
-                if (parsed) {
-                    root.diagState = parsed;
-                }
+                if (parsed) root.diagState = parsed;
             } catch (e) {}
         }
     }
 
-    // Live background system/memory monitor telemetry (/run/obuntu/monitor.json)
+    // Live background system, memory & AI monitor telemetry (/run/obuntu/monitor.json)
     property var monState: ({
         status: "OK",
         memory: { used_pct: 0, used_mb: 0, total_mb: 0 },
-        system: { load_1m: 0, disk_root_pct: 0 }
+        system: { load_1m: 0, disk_root_pct: 0 },
+        ai: { agents: [], loaded_models: [], active_count: 0, dgpu_state: "none" }
     })
 
     FileView {
@@ -79,7 +76,7 @@ ShellRoot {
         }
     }
 
-    // One top bar per connected monitor
+    // Razor-thin 24px Omarchy Quattro top bar on every monitor
     Variants {
         model: Quickshell.screens
         TopBar {
@@ -91,8 +88,15 @@ ShellRoot {
         }
     }
 
-    // Native Omarchy Quattro Command Menu overlay (Super+Space)
+    // Native Omarchy Quattro Command Menu overlay (Super+Space; ? / ! hands off to AI)
     MenuOverlay {
+        theme: root.theme
+        onAskAiRequested: query => aiOverlay.openWithQuery(query)
+    }
+
+    // Native AI-First Obsidian Ask & Safe Command Overlay (Super+A)
+    AiOverlay {
+        id: aiOverlay
         theme: root.theme
     }
 }

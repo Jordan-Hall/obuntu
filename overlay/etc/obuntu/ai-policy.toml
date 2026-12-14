@@ -1,10 +1,23 @@
-# Obuntu AI Data Boundary & Diagnostics Policy (Cyber Essentials Plus aligned)
+# Obuntu AI Data Boundary, Pluggable Model & Local Inference Policy (CE+ aligned)
 [ai]
-# local = 100% on-device Ollama inference only (default for Enterprise / Crown)
-# hybrid = local first, approved cloud providers permitted when explicitly enabled
+# local  = 100% on-device inference only (default for Enterprise / Crown)
+# hybrid = local first, approved OpenAI-compatible / cloud providers when enabled
 mode = "local"
+
+# backend: "auto" (prefers local Ollama, then openai_compat_url), "ollama", or "openai-compat"
+backend = "auto"
 ollama_url = "http://127.0.0.1:11434"
-ollama_model = "llama3.2"
+openai_compat_url = ""
+openai_compat_api_key_env = "OBUNTU_AI_API_KEY"
+
+# "auto" picks ~/.config/obuntu/ai-model -> obuntu-sys -> fastest benchmarked/installed local model.
+# Never locked to a single model — use `obuntu-ai discover`, `obuntu-ai benchmark`, `obuntu-ai optimize`.
+model = "auto"
+ollama_model = "auto"
+vision_model = "auto"
+
+# Hardware & privacy controls
+auto_unload_minutes = 5
 redact_pii = true
 allow_cloud_providers = false
 approved_cloud_providers = []

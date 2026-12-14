@@ -1,10 +1,31 @@
 #!/usr/bin/env bash
-# Obuntu Local AI Voice Dictation Controller (Alt+Space — UK AltGr safe)
+# Obuntu Local OpenWhisper / faster-whisper / whisper.cpp / Voxtype Dictation (Alt+Space — UK AltGr safe)
+# Automatically uses ~/.local/share/obuntu/dictate-venv if installed, GPU CUDA when available, or CPU int8.
 set -euo pipefail
 source /usr/local/lib/obuntu/common.sh
 
 PID_FILE="/tmp/obuntu-dictate.pid"
 WAV_FILE="/tmp/obuntu-dictate.wav"
+VENV_PY="${HOME}/.local/share/obuntu/dictate-venv/bin/python3"
+MODEL_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/obuntu/dictation-model"
+
+get_model() {
+  if [[ -f "$MODEL_CFG" ]]; then
+    cat "$MODEL_CFG"
+  elif command -v nvidia-smi >/dev/null 2>&1; then
+    echo "distil-large-v3"
+  else
+    echo "base.en"
+  fi
+}
+
+python_bin() {
+  if [[ -x "$VENV_PY" ]]; then
+    echo "$VENV_PY"
+  else
+    command -v python3
+  fi
+}
 
 start_dictation() {
   if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
@@ -18,7 +39,7 @@ start_dictation() {
     nohup pw-record --rate=16000 --channels=1 "$WAV_FILE" >/tmp/obuntu-dictate.log 2>&1 &
     echo $! > "$PID_FILE"
   fi
-  obuntu_notify "AI Dictation" "Listening (local en-GB)... press Alt+Space to finish" "normal"
+  obuntu_notify "AI Dictation" "Listening (local OpenWhisper en-GB)... press Alt+Space to finish" "normal"
 }
 
 stop_and_transcribe() {
@@ -36,20 +57,36 @@ stop_and_transcribe() {
     return 0
   fi
 
-  local text=""
+  local text="" py model_name
+  py="$(python_bin)"
+  model_name="$(get_model)"
+
   if [[ -s "$WAV_FILE" ]]; then
     if command -v whisper-cli >/dev/null 2>&1; then
-      local model="${HOME}/.local/share/obuntu/whisper/ggml-base.en.bin"
-      if [[ -f "$model" ]]; then
-        text="$(whisper-cli -m "$model" -l en -nt -f "$WAV_FILE" 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
+      local ggml="${HOME}/.local/share/obuntu/whisper/ggml-${model_name}.bin"
+      [[ -f "$ggml" ]] || ggml="${HOME}/.local/share/obuntu/whisper/ggml-base.en.bin"
+      if [[ -f "$ggml" ]]; then
+        text="$(whisper-cli -m "$ggml" -l en -nt -f "$WAV_FILE" 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
       fi
-    elif python3 -c "import faster_whisper" 2>/dev/null; then
-      text="$(python3 - "$WAV_FILE" <<'PY'
+    elif "$py" -c "import faster_whisper" 2>/dev/null; then
+      text="$("$py" - "$WAV_FILE" "$model_name" <<'PY'
 import sys
 from faster_whisper import WhisperModel
-m = WhisperModel("base.en", device="auto", compute_type="int8")
-segs, _ = m.transcribe(sys.argv[1], language="en")
+wav, model_name = sys.argv[1], sys.argv[2]
+try:
+    m = WhisperModel(model_name, device="auto", compute_type="auto")
+except Exception:
+    m = WhisperModel("base.en", device="cpu", compute_type="int8")
+segs, _ = m.transcribe(wav, language="en", vad_filter=True)
 print(" ".join(s.text.strip() for s in segs))
+PY
+)"
+    elif "$py" -c "import whisper" 2>/dev/null; then
+      text="$("$py" - "$WAV_FILE" "$model_name" <<'PY'
+import sys, whisper
+m = whisper.load_model(sys.argv[2])
+res = m.transcribe(sys.argv[1], language="en")
+print((res.get("text") or "").strip())
 PY
 )"
     fi
@@ -61,9 +98,9 @@ PY
     if command -v wtype >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
       wtype -- "$text" 2>/dev/null || true
     fi
-    obuntu_notify "AI Dictation" "Transcribed locally (${#text} chars)" "low"
+    obuntu_notify "AI Dictation" "Transcribed locally (${#text} chars, ${model_name})" "low"
   else
-    obuntu_notify "AI Dictation" "No local Whisper model installed yet. Run: obuntu dictate setup" "normal"
+    obuntu_notify "AI Dictation" "No local OpenWhisper engine installed yet. Run: obuntu-dictate install" "normal"
   fi
 }
 
@@ -81,26 +118,38 @@ case "${1:-toggle}" in
     if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
       echo "active"
     else
-      echo "idle"
+      echo "idle ($(get_model))"
     fi
     ;;
+  model)
+    mkdir -p "$(dirname "$MODEL_CFG")"
+    echo "${2:?Usage: obuntu-dictate model <base.en|small.en|distil-large-v3|large-v3-turbo>}" > "$MODEL_CFG"
+    echo "OpenWhisper dictation model set to: $(cat "$MODEL_CFG")"
+    ;;
+  install)
+    obuntu-install-item whisper
+    ;;
   setup)
-    obuntu_term_run "AI Voice Dictation Setup" bash -lc '
-      echo "=== Obuntu Local AI Voice Dictation (en-GB, AltGr-safe) ==="
+    obuntu_term_run "AI Voice Dictation (OpenWhisper)" bash -lc '
+      echo "=== Obuntu Local OpenWhisper Voice Dictation (en-GB, AltGr-safe) ==="
+      echo "Active model: $(obuntu-dictate status)"
       echo "Config: /etc/obuntu/dictation.toml"
       cat /etc/obuntu/dictation.toml
       echo
       echo "Detected backends:"
       command -v voxtype >/dev/null && echo "  [OK] voxtype" || echo "  [--] voxtype (optional)"
       command -v whisper-cli >/dev/null && echo "  [OK] whisper.cpp (whisper-cli)" || echo "  [--] whisper.cpp"
-      python3 -c "import faster_whisper" 2>/dev/null && echo "  [OK] faster-whisper (Python)" || echo "  [--] faster-whisper"
+      PY="$HOME/.local/share/obuntu/dictate-venv/bin/python3"
+      [[ -x "$PY" ]] || PY="$(command -v python3)"
+      "$PY" -c "import faster_whisper" 2>/dev/null && echo "  [OK] faster-whisper ($PY)" || echo "  [--] faster-whisper (run: obuntu-dictate install)"
+      "$PY" -c "import whisper" 2>/dev/null && echo "  [OK] openai-whisper ($PY)" || echo "  [--] openai-whisper (optional)"
       echo
-      echo "To install local faster-whisper into an isolated venv:"
-      echo "  python3 -m venv ~/.local/share/obuntu/dictate-venv && ~/.local/share/obuntu/dictate-venv/bin/pip install faster-whisper"
+      echo "Switch models anytime (e.g. fast CPU vs RTX CUDA accuracy):"
+      echo "  obuntu-dictate model base.en | small.en | distil-large-v3 | large-v3-turbo"
       read -rp "Press Enter..."
     '
     ;;
   *)
-    echo "Usage: obuntu-dictate {toggle|start|stop|status|setup}"
+    echo "Usage: obuntu-dictate {toggle|start|stop|status|model <name>|install|setup}"
     ;;
 esac

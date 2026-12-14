@@ -1,46 +1,870 @@
-#!/usr/bin/env bash
-# Obuntu AI Agents, Local LLM & GPU Telemetry Controller (Super + Ctrl + X)
-set -euo pipefail
-source /usr/local/lib/obuntu/common.sh
+#!/usr/bin/env python3
+"""
+Obuntu AI-First Engine, Live Model Discovery, Hardware Benchmarking & Hub
+- Model-agnostic: supports ANY Ollama model, ANY OpenAI-compatible local server
+  (llama.cpp server, vLLM, LM Studio), or approved hybrid endpoint.
+- Never hardcodes a stale model: queries live Ollama catalog & benchmarks on THIS hardware.
+- System-adapted Modelfile generator (`obuntu-ai optimize <base-model>`).
+- Zero-RAM idle footprint: respects OLLAMA_KEEP_ALIVE=5m and NEVER wakes a D3cold NVIDIA GPU
+  just to check status.
 
-show_status() {
-  echo "=== Obuntu AI Agents & Local Inference Panel ==="
-  echo "Policy (/etc/obuntu/ai-policy.toml):"
-  grep -E '^(mode|ollama_model|redact_pii|allow_cloud_providers)' /etc/obuntu/ai-policy.toml 2>/dev/null || true
-  echo
-  echo "--- Local Ollama Service ---"
-  if curl -fsS http://127.0.0.1:11434/api/tags >/tmp/obuntu-ollama.json 2>/dev/null; then
-    echo "Status: RUNNING"
-    jq -r '.models[]? | "  - \(.name) (\((.size/1073741824*10|round)/10) GB)"' /tmp/obuntu-ollama.json
-  else
-    echo "Status: Offline (install Ollama for local generative AI diagnostics & coding)"
-  fi
-  echo
-  echo "--- GPU Acceleration ---"
-  if command -v nvidia-smi >/dev/null 2>&1; then
-    nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader
-  elif command -v rocm-smi >/dev/null 2>&1; then
-    rocm-smi --showuse --showmemuse 2>/dev/null | head -n 10
-  else
-    lspci | grep -iE 'vga|3d|display' || echo "No dedicated GPU detected"
-  fi
-  echo
-  echo "--- Active AI Developer CLIs ---"
-  for tool in claude codex ollama aider; do
-    if command -v "$tool" >/dev/null 2>&1; then
-      echo "  [INSTALLED] $tool ($(command -v "$tool"))"
-    else
-      echo "  [available] $tool (not installed)"
-    fi
-  done
-}
+Subcommands:
+  obuntu-ai ask [--cmd] [--model M] <prompt...>
+  obuntu-ai overlay [initial query]
+  obuntu-ai selection
+  obuntu-ai vision
+  obuntu-ai scratchpad
+  obuntu-ai triage
+  obuntu-ai discover [--json]
+  obuntu-ai benchmark [model ...]
+  obuntu-ai optimize <base-model> [--name obuntu-sys]
+  obuntu-ai models
+  obuntu-ai set-model <model>
+  obuntu-ai status [--json]
+  obuntu-ai panel
+"""
+import argparse
+import base64
+import datetime
+import html
+import json
+import os
+import pathlib
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import urllib.error
+import urllib.request
 
-case "${1:-panel}" in
-  status) show_status ;;
-  panel)
-    obuntu_term_run "Obuntu AI Agents & Local LLM" bash -lc "obuntu-ai status; echo; read -rp 'Press Enter...'"
-    ;;
-  *)
-    echo "Usage: obuntu-ai {panel|status}"
-    ;;
-esac
+POLICY_PATH = pathlib.Path("/etc/obuntu/ai-policy.toml")
+USER_CFG_DIR = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "obuntu"
+USER_STATE_DIR = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local/state")) / "obuntu"
+USER_MODEL_FILE = USER_CFG_DIR / "ai-model"
+BENCH_FILE = USER_STATE_DIR / "ai-benchmarks.json"
+AUDIT_LOG = USER_STATE_DIR / "ai-audit.jsonl"
+QS_AI_TRIGGER = pathlib.Path("/tmp/obuntu-qs-ai.trigger")
+ACTIVE_LOCK = pathlib.Path("/tmp/obuntu-ai-active.json")
+
+
+def load_policy() -> dict:
+    cfg = {
+        "mode": "local",
+        "backend": "auto",
+        "ollama_url": "http://127.0.0.1:11434",
+        "openai_compat_url": "",
+        "openai_compat_api_key_env": "OBUNTU_AI_API_KEY",
+        "model": "auto",
+        "ollama_model": "auto",
+        "vision_model": "auto",
+        "redact_pii": True,
+        "allow_cloud_providers": False,
+        "log_audit_trail": True,
+    }
+    if POLICY_PATH.is_file():
+        try:
+            data = tomllib.loads(POLICY_PATH.read_text()).get("ai", {})
+            cfg.update(data)
+        except Exception:
+            pass
+    return cfg
+
+
+def redact_text(text: str) -> str:
+    # Strip common secrets, tokens, emails, UK NI numbers, private keys, IPv4s
+    patterns = [
+        (r"-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----", "<REDACTED_PRIVATE_KEY>"),
+        (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\b", "<REDACTED_GH_TOKEN>"),
+        (r"\bsk-[A-Za-z0-9_-]{20,}\b", "<REDACTED_API_KEY>"),
+        (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "<REDACTED_AWS_KEY>"),
+        (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "<REDACTED_EMAIL>"),
+        (r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b", "<REDACTED_IP>"),
+        (r"(?i)\b(password|passwd|secret|token|api[_-]?key)\s*[:=]\s*['\"]?[^\s'\"]{6,}", r"\1=<REDACTED>"),
+    ]
+    out = text
+    for pat, repl in patterns:
+        out = re.sub(pat, repl, out)
+    return out
+
+
+def audit_log(action: str, model: str, chars_in: int, chars_out: int, cfg: dict):
+    if not cfg.get("log_audit_trail", True):
+        return
+    try:
+        USER_STATE_DIR.mkdir(parents=True, exist_ok=True)
+        with AUDIT_LOG.open("a") as f:
+            f.write(json.dumps({
+                "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "action": action,
+                "model": model,
+                "chars_in": chars_in,
+                "chars_out": chars_out,
+                "redacted": bool(cfg.get("redact_pii", True)),
+            }) + "\n")
+    except Exception:
+        pass
+
+
+def set_active(active: bool, task: str = "", model: str = ""):
+    try:
+        if active:
+            ACTIVE_LOCK.write_text(json.dumps({
+                "active": True,
+                "pid": os.getpid(),
+                "task": task,
+                "model": model,
+                "ts": time.time(),
+            }))
+        else:
+            ACTIVE_LOCK.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def detect_hardware(allow_wake_gpu: bool = False) -> dict:
+    arch = platform.machine()
+    cpus = os.cpu_count() or 1
+    ram_gb = 0.0
+    try:
+        for ln in pathlib.Path("/proc/meminfo").read_text().splitlines():
+            if ln.startswith("MemTotal:"):
+                ram_gb = round(int(ln.split()[1]) / (1024 * 1024), 1)
+                break
+    except Exception:
+        pass
+
+    gpu_name = "Integrated / CPU"
+    vram_mb = 0
+    gpu_state = "none"
+
+    # Check NVIDIA PCI runtime_status first so we NEVER wake a D3cold laptop dGPU during passive polls
+    nvidia_suspended = False
+    for dev in pathlib.Path("/sys/bus/pci/devices").glob("*"):
+        try:
+            vendor = (dev / "vendor").read_text().strip()
+            cls = (dev / "class").read_text().strip()
+            if vendor == "0x10de" and cls.startswith(("0x0300", "0x0302")):
+                rstat = (dev / "power/runtime_status").read_text().strip() if (dev / "power/runtime_status").is_file() else "active"
+                gpu_state = rstat
+                if rstat == "suspended":
+                    nvidia_suspended = True
+        except Exception:
+            pass
+
+    if shutil.which("nvidia-smi") and (allow_wake_gpu or not nvidia_suspended):
+        try:
+            r = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=4,
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                parts = [p.strip() for p in r.stdout.strip().splitlines()[0].split(",")]
+                gpu_name = parts[0]
+                vram_mb = int(float(parts[1]))
+                gpu_state = f"active ({parts[2]} MiB used, {parts[3]}% util)"
+        except Exception:
+            pass
+    elif nvidia_suspended:
+        gpu_name = "NVIDIA dGPU (D3cold sleeping — 0W)"
+        gpu_state = "d3cold"
+        # Read cached VRAM if known
+        cache = USER_STATE_DIR / "gpu-vram-mb"
+        if cache.is_file():
+            try:
+                vram_mb = int(cache.read_text().strip())
+            except Exception:
+                pass
+    elif shutil.which("rocm-smi"):
+        gpu_name = "AMD ROCm GPU"
+        gpu_state = "active"
+
+    if vram_mb > 0:
+        try:
+            USER_STATE_DIR.mkdir(parents=True, exist_ok=True)
+            (USER_STATE_DIR / "gpu-vram-mb").write_text(str(vram_mb))
+        except Exception:
+            pass
+
+    # Fit tier calculation (dynamic based on exact VRAM & system RAM)
+    vram_gb = round(vram_mb / 1024, 1) if vram_mb else 0.0
+    if vram_gb >= 20:
+        max_gpu_params = "24B–32B (Q4_K_M)"
+        sweet_spot_b = 24
+    elif vram_gb >= 12:
+        max_gpu_params = "14B–20B (Q4_K_M)"
+        sweet_spot_b = 14
+    elif vram_gb >= 7:
+        max_gpu_params = "7B–12B (Q4_K_M full GPU) / up to 32B hybrid"
+        sweet_spot_b = 8
+    elif vram_gb >= 3.5:
+        max_gpu_params = "3B–7B (Q4_K_M)"
+        sweet_spot_b = 4
+    elif ram_gb >= 32:
+        max_gpu_params = "7B–14B CPU (Q4_K_M)"
+        sweet_spot_b = 7
+    else:
+        max_gpu_params = "1B–4B CPU (Q4_K_M)"
+        sweet_spot_b = 3
+
+    return {
+        "arch": arch,
+        "cpus": cpus,
+        "ram_gb": ram_gb,
+        "gpu_name": gpu_name,
+        "vram_mb": vram_mb,
+        "vram_gb": vram_gb,
+        "gpu_state": gpu_state,
+        "max_gpu_params": max_gpu_params,
+        "sweet_spot_b": sweet_spot_b,
+    }
+
+
+def ollama_list_models(ollama_url: str) -> list[dict]:
+    try:
+        with urllib.request.urlopen(f"{ollama_url.rstrip('/')}/api/tags", timeout=3) as resp:
+            return json.loads(resp.read().decode()).get("models", [])
+    except Exception:
+        return []
+
+
+def ollama_running_models(ollama_url: str) -> list[dict]:
+    try:
+        with urllib.request.urlopen(f"{ollama_url.rstrip('/')}/api/ps", timeout=2) as resp:
+            return json.loads(resp.read().decode()).get("models", [])
+    except Exception:
+        return []
+
+
+def resolve_model(cfg: dict, explicit: str | None = None, require_vision: bool = False) -> tuple[str | None, list[dict]]:
+    installed = ollama_list_models(cfg["ollama_url"])
+    names = [m["name"] for m in installed]
+
+    if explicit and explicit != "auto":
+        return explicit, installed
+
+    if require_vision:
+        pol_v = cfg.get("vision_model", "auto")
+        if pol_v and pol_v != "auto":
+            return pol_v, installed
+        for n in names:
+            if any(k in n.lower() for k in ("vision", "vl", "llava", "minicpm-v", "gemma3", "moondream", "pixtral")):
+                return n, installed
+        return None, installed
+
+    # 1. Explicit user default (~/.config/obuntu/ai-model)
+    if USER_MODEL_FILE.is_file():
+        u = USER_MODEL_FILE.read_text().strip()
+        if u and (not names or u in names or f"{u}:latest" in names):
+            return u, installed
+
+    # 2. Policy model if explicitly set (not "auto")
+    pol_m = cfg.get("model", cfg.get("ollama_model", "auto"))
+    if pol_m and pol_m != "auto":
+        return pol_m, installed
+
+    # 3. System-optimized Obuntu model if created
+    for pref in ("obuntu-sys:latest", "obuntu-sys"):
+        if pref in names:
+            return pref, installed
+
+    # 4. Best benchmarked model if still installed
+    if BENCH_FILE.is_file():
+        try:
+            b = json.loads(BENCH_FILE.read_text())
+            best = b.get("recommended")
+            if best and best in names:
+                return best, installed
+        except Exception:
+            pass
+
+    # 5. Any installed Ollama model (prefer non-embedding)
+    for n in names:
+        if "embed" not in n.lower():
+            return n, installed
+
+    return None, installed
+
+
+def infer(prompt: str, system_prompt: str, cfg: dict, model: str | None = None, images_b64: list[str] | None = None, task: str = "ask") -> tuple[str, str]:
+    clean_prompt = redact_text(prompt) if cfg.get("redact_pii", True) else prompt
+    chosen_model, installed = resolve_model(cfg, explicit=model, require_vision=bool(images_b64))
+
+    # Try local Ollama first
+    if cfg.get("backend", "auto") in ("auto", "ollama") and chosen_model:
+        set_active(True, task, chosen_model)
+        try:
+            payload = {
+                "model": chosen_model,
+                "system": system_prompt,
+                "prompt": clean_prompt,
+                "stream": False,
+            }
+            if images_b64:
+                payload["images"] = images_b64
+            req = urllib.request.Request(
+                f"{cfg['ollama_url'].rstrip('/')}/api/generate",
+                data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                data = json.loads(resp.read().decode())
+                ans = (data.get("response") or "").strip()
+                audit_log(task, chosen_model, len(clean_prompt), len(ans), cfg)
+                return ans, f"ollama:{chosen_model}"
+        except Exception as e:
+            err_ollama = str(e)
+        finally:
+            set_active(False)
+    else:
+        err_ollama = "No local Ollama model running/installed"
+
+    # Try OpenAI-compatible local/hybrid endpoint (llama-server, vLLM, LM Studio, or approved cloud)
+    oai_url = cfg.get("openai_compat_url", "").rstrip("/")
+    if oai_url and (oai_url.startswith(("http://127.0.0.1", "http://localhost")) or (cfg.get("mode") == "hybrid" and cfg.get("allow_cloud_providers"))):
+        use_model = model or (USER_MODEL_FILE.read_text().strip() if USER_MODEL_FILE.is_file() else "default")
+        set_active(True, task, use_model)
+        try:
+            headers = {"Content-Type": "application/json"}
+            api_key = os.environ.get(cfg.get("openai_compat_api_key_env", "OBUNTU_AI_API_KEY"), "")
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            body = {
+                "model": use_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": clean_prompt},
+                ],
+            }
+            req = urllib.request.Request(f"{oai_url}/v1/chat/completions", data=json.dumps(body).encode(), headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                data = json.loads(resp.read().decode())
+                ans = data["choices"][0]["message"]["content"].strip()
+                audit_log(task, use_model, len(clean_prompt), len(ans), cfg)
+                return ans, f"openai-compat:{use_model}"
+        except Exception as e:
+            err_ollama = f"{err_ollama}; openai-compat: {e}"
+        finally:
+            set_active(False)
+
+    return (
+        f"[Local AI offline: {err_ollama}]\n"
+        "Run `obuntu-ai discover` to fetch the latest models for this hardware, pull any model with "
+        "`ollama pull <model>`, and run `obuntu-ai optimize <model>` to tune it for this machine."
+    ), "offline"
+
+
+def discover_live_models(hw: dict) -> dict:
+    """
+    Fetches live latest models from Ollama's public catalog (sorted by popularity/newest)
+    and scores fit against THIS machine's actual VRAM & RAM. Never locks to static names!
+    """
+    live = []
+    sources_checked = []
+
+    for sort_mode in ("newest", "popular"):
+        url = f"https://ollama.com/library?sort={sort_mode}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Obuntu-AI-Discover/1.0"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                page = resp.read().decode("utf-8", errors="ignore")
+            sources_checked.append(url)
+            # Extract model cards from Ollama library HTML
+            cards = re.findall(r'href="/library/([a-z0-9._-]+)"[^>]*>([\s\S]*?)</a>', page)
+            seen = {m["name"] for m in live}
+            for slug, inner in cards:
+                if slug in seen or slug.startswith("search"):
+                    continue
+                seen.add(slug)
+                sizes = sorted(set(re.findall(r'\b(\d+(?:\.\d+)?[bmBM])\b', inner)))
+                desc_m = re.search(r'<p[^>]*class="[^"]*max-w[^"]*"[^>]*>([\s\S]*?)</p>', inner)
+                desc = re.sub(r'<[^>]+>', '', desc_m.group(1)).strip() if desc_m else ""
+                desc = html.unescape(re.sub(r'\s+', ' ', desc))[:110]
+                caps = re.findall(r'\b(vision|tools|thinking|embedding|code)\b', inner.lower())
+                # Hardware fit scoring
+                fit = "check tags"
+                for s in sizes:
+                    if s.lower().endswith("b"):
+                        try:
+                            b = float(s[:-1])
+                            if b <= hw["sweet_spot_b"] * 1.4:
+                                fit = f"GREAT FIT ({s})"
+                                break
+                            elif hw["ram_gb"] >= b * 0.9:
+                                fit = f"Hybrid GPU+RAM ({s})"
+                        except ValueError:
+                            pass
+                live.append({
+                    "name": slug,
+                    "list": sort_mode,
+                    "sizes": sizes[:6],
+                    "capabilities": sorted(set(caps)),
+                    "fit": fit,
+                    "summary": desc,
+                })
+                if len(live) >= 24:
+                    break
+        except Exception:
+            pass
+
+    return {
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "hardware": hw,
+        "sources": sources_checked,
+        "online": bool(live),
+        "live_catalog": live,
+        "benchmark_references": [
+            {"name": "LiveBench (contamination-free)", "url": "https://livebench.ai"},
+            {"name": "Artificial Analysis (speed + quality)", "url": "https://artificialanalysis.ai/models/open-source"},
+            {"name": "Ollama Live Library", "url": "https://ollama.com/library?sort=newest"},
+            {"name": "HuggingFace Trending GGUF", "url": "https://huggingface.co/models?library=gguf&sort=trending"},
+        ],
+    }
+
+
+def cmd_discover(as_json: bool = False):
+    hw = detect_hardware(allow_wake_gpu=True)
+    res = discover_live_models(hw)
+    if as_json:
+        print(json.dumps(res, indent=2))
+        return
+
+    print("=== Obuntu Live AI Model Discovery & Hardware Fit ===")
+    print(f"Hardware: {hw['arch']} | {hw['cpus']} threads | {hw['ram_gb']} GiB RAM | GPU: {hw['gpu_name']} ({hw['vram_gb']} GiB VRAM)")
+    print(f"Recommended local fit: {hw['max_gpu_params']}\n")
+
+    if res["live_catalog"]:
+        print("Live Ollama Catalog (newest & popular, filtered for your hardware):")
+        for i, m in enumerate(res["live_catalog"][:16], 1):
+            caps = f" [{','.join(m['capabilities'])}]" if m["capabilities"] else ""
+            sz = ", ".join(m["sizes"]) if m["sizes"] else "default"
+            print(f"  {i:2d}. {m['name']:24s} | {m['fit']:22s} | tags: {sz}{caps}")
+            if m["summary"]:
+                print(f"      {m['summary']}")
+    else:
+        print("Offline or catalog unreachable — pull any Ollama or HuggingFace GGUF model directly:")
+        print("  ollama pull <any-model>  or  ollama run hf.co/<org>/<repo-gguf>")
+
+    print("\nLive Benchmark Leaderboards (always check latest scores):")
+    for b in res["benchmark_references"]:
+        print(f"  - {b['name']}: {b['url']}")
+    print("\nNext steps:")
+    print("  1. Pull ANY model:        ollama pull <model>")
+    print("  2. Benchmark on this PC:  obuntu-ai benchmark")
+    print("  3. Adapt to this system:  obuntu-ai optimize <model>")
+
+
+def cmd_benchmark(models: list[str], cfg: dict):
+    hw = detect_hardware(allow_wake_gpu=True)
+    installed = [m["name"] for m in ollama_list_models(cfg["ollama_url"]) if "embed" not in m["name"].lower()]
+    targets = models if models else installed
+    if not targets:
+        print("No local Ollama models installed yet. Run `obuntu-ai discover` then `ollama pull <model>`.")
+        sys.exit(1)
+
+    probe = (
+        "Reply in 2 concise lines: (1) exact bash command to find files larger than 100MB in /var/log, "
+        "(2) one-sentence explanation of Linux zram."
+    )
+    results = []
+    print(f"=== Obuntu Local Model Benchmark ({hw['gpu_name']}, {hw['vram_gb']} GiB VRAM, {hw['ram_gb']} GiB RAM) ===\n")
+    for m in targets:
+        print(f"Benchmarking {m} ...", flush=True)
+        set_active(True, "benchmark", m)
+        t0 = time.monotonic()
+        try:
+            req = urllib.request.Request(
+                f"{cfg['ollama_url'].rstrip('/')}/api/generate",
+                data=json.dumps({"model": m, "prompt": probe, "stream": False}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.loads(resp.read().decode())
+            wall_s = round(time.monotonic() - t0, 2)
+            eval_count = data.get("eval_count", 0) or 1
+            eval_dur_s = (data.get("eval_duration", 1) or 1) / 1e9
+            prompt_eval_s = (data.get("prompt_eval_duration", 1) or 1) / 1e9
+            gen_tps = round(eval_count / max(eval_dur_s, 0.001), 1)
+            ans = (data.get("response") or "").lower()
+            quality = 0
+            if "find" in ans and "100m" in ans:
+                quality += 50
+            if "compress" in ans or "ram" in ans or "swap" in ans:
+                quality += 50
+            hw_now = detect_hardware(allow_wake_gpu=True)
+            row = {
+                "model": m,
+                "gen_tok_s": gen_tps,
+                "ttft_s": round(prompt_eval_s, 2),
+                "wall_s": wall_s,
+                "quality_score": quality,
+                "gpu_state": hw_now["gpu_state"],
+            }
+            results.append(row)
+            print(f"  -> {gen_tps:6.1f} tok/s | TTFT {prompt_eval_s:.2f}s | Quality {quality}/100 | {hw_now['gpu_state']}")
+        except Exception as e:
+            print(f"  -> FAILED: {e}")
+        finally:
+            set_active(False)
+
+    if not results:
+        return
+    results.sort(key=lambda r: (r["quality_score"], r["gen_tok_s"]), reverse=True)
+    rec = results[0]["model"]
+    USER_STATE_DIR.mkdir(parents=True, exist_ok=True)
+    BENCH_FILE.write_text(json.dumps({
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "hardware": hw,
+        "recommended": rec,
+        "results": results,
+    }, indent=2) + "\n")
+    print(f"\nFastest accurate model on this machine: {rec}")
+    print(f"Saved benchmark to {BENCH_FILE}")
+    print(f"Set as default:  obuntu-ai set-model {rec}")
+    print(f"Adapt for PC:    obuntu-ai optimize {rec}")
+
+
+def cmd_optimize(base_model: str, alias_name: str, cfg: dict):
+    """Creates a hardware-adapted Ollama Modelfile from ANY base model."""
+    hw = detect_hardware(allow_wake_gpu=True)
+    if not shutil.which("ollama"):
+        print("Ollama is not installed. Run `obuntu-install-item ollama` first.")
+        sys.exit(1)
+
+    if hw["vram_gb"] >= 16:
+        num_ctx = 32768
+    elif hw["vram_gb"] >= 7:
+        num_ctx = 16384
+    else:
+        num_ctx = 8192
+
+    # Leave threads snappy on hybrid P/E CPUs (cap at physical/optimal thread count)
+    num_thread = max(4, min(hw["cpus"] // 2, 12))
+
+    sys_prompt = (
+        f"You are Obuntu's local system assistant running on official Ubuntu 26.04 LTS "
+        f"with Hyprland, Quickshell, Foot terminal, and Cyber Essentials Plus security hardening. "
+        f"Host hardware: {hw['arch']}, {hw['cpus']} threads, {hw['ram_gb']} GiB RAM, GPU: {hw['gpu_name']} ({hw['vram_gb']} GiB VRAM). "
+        f"Be concise, accurate, and prefer standard Ubuntu APT / systemd / hyprctl / obuntu CLI tools. "
+        f"Never invent dangerous destructive commands without clear warnings."
+    )
+
+    modelfile = (
+        f"FROM {base_model}\n"
+        f"PARAMETER num_ctx {num_ctx}\n"
+        f"PARAMETER num_thread {num_thread}\n"
+        f"PARAMETER temperature 0.2\n"
+        f'SYSTEM """{sys_prompt}"""\n'
+    )
+
+    USER_CFG_DIR.mkdir(parents=True, exist_ok=True)
+    mf_path = USER_CFG_DIR / f"Modelfile.{alias_name}"
+    mf_path.write_text(modelfile)
+    print(f"Generated hardware-adapted Modelfile at {mf_path}:")
+    print(f"  Base model: {base_model} | num_ctx={num_ctx} | num_thread={num_thread}")
+    r = subprocess.run(["ollama", "create", alias_name, "-f", str(mf_path)])
+    if r.returncode == 0:
+        USER_MODEL_FILE.write_text(f"{alias_name}:latest\n")
+        print(f"\nCreated & activated `{alias_name}` (adapted from `{base_model}` for this system).")
+
+
+def cmd_selection(cfg: dict):
+    text = ""
+    for args in (["wl-paste", "-p", "--no-newline"], ["wl-paste", "--no-newline"]):
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=2)
+            if r.returncode == 0 and r.stdout.strip():
+                text = r.stdout.strip()
+                break
+        except Exception:
+            pass
+    if not text:
+        subprocess.run(["notify-send", "-a", "Obuntu AI", "Selection AI", "Clipboard / selection is empty"], check=False)
+        return
+
+    actions = [
+        "Explain concisely",
+        "Fix / Refactor code",
+        "Summarise into bullet points",
+        "Draft a direct reply",
+        "Check for PII / Secrets before pasting",
+        "Translate to plain English",
+    ]
+    if shutil.which("fuzzel") and os.environ.get("WAYLAND_DISPLAY"):
+        r = subprocess.run(
+            ["fuzzel", "--dmenu", "--prompt=AI Selection ❯ ", "--width=44", f"--lines={len(actions)}"],
+            input="\n".join(actions) + "\n", text=True, capture_output=True,
+        )
+        choice = r.stdout.strip()
+        if not choice:
+            return
+    else:
+        choice = actions[0]
+
+    prompt = f"Task: {choice}\n\nInput:\n{text[:6000]}"
+    ans, backend = infer(prompt, "You are a concise, direct technical assistant. Return only the requested output.", cfg, task="selection")
+    if shutil.which("wl-copy"):
+        subprocess.run(["wl-copy"], input=ans, text=True, check=False)
+    subprocess.run(["notify-send", "-a", "Obuntu AI", f"Selection AI ({backend})", ans[:220]], check=False)
+    # Show full result in a slim floating Foot popup if long
+    if os.environ.get("WAYLAND_DISPLAY"):
+        tmp = pathlib.Path(tempfile.mkstemp(prefix="obuntu-ai-sel-", suffix=".txt")[1])
+        tmp.write_text(f"=== {choice} ({backend}) ===\n(Copied to clipboard)\n\n{ans}\n")
+        subprocess.Popen(["bash", "-lc", f"footclient --app-id=obuntu-float --title='Obuntu AI — {choice}' -- bash -lc 'cat \"{tmp}\"; rm -f \"{tmp}\"; echo; read -rp \"Press Enter...\"'"])
+
+
+def cmd_vision(cfg: dict):
+    if not (shutil.which("slurp") and shutil.which("grim")):
+        print("Screen AI requires Wayland (slurp + grim).")
+        sys.exit(1)
+    r = subprocess.run(["slurp"], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        return
+    geom = r.stdout.strip()
+    img_path = pathlib.Path(tempfile.mkstemp(prefix="obuntu-ai-vis-", suffix=".png")[1])
+    subprocess.run(["grim", "-g", geom, str(img_path)], check=True)
+
+    vision_model, _ = resolve_model(cfg, require_vision=True)
+    if vision_model:
+        b64 = base64.b64encode(img_path.read_bytes()).decode()
+        ans, backend = infer(
+            "Explain what is shown in this screenshot concisely. If it is an error, give the exact root cause and fix. If it is a table/text, extract it cleanly.",
+            "You are Obuntu's local Screen Vision AI assistant.",
+            cfg, model=vision_model, images_b64=[b64], task="vision",
+        )
+    else:
+        # Seamless offline fallback: local Tesseract OCR + local text LLM
+        ocr = subprocess.run(["tesseract", str(img_path), "stdout", "-l", "eng", "--psm", "6"], capture_output=True, text=True).stdout.strip()
+        if not ocr:
+            ans, backend = "No readable text detected and no local vision model installed. Pull any vision model via `obuntu-ai discover`.", "ocr"
+        else:
+            ans, backend = infer(
+                f"Explain this screen capture text concisely (root cause & fix if error, or clean summary):\n\n{ocr[:5000]}",
+                "You are Obuntu's local Screen OCR + AI assistant.",
+                cfg, task="vision-ocr",
+            )
+    img_path.unlink(missing_ok=True)
+    if shutil.which("wl-copy"):
+        subprocess.run(["wl-copy"], input=ans, text=True, check=False)
+    tmp = pathlib.Path(tempfile.mkstemp(prefix="obuntu-ai-vis-", suffix=".txt")[1])
+    tmp.write_text(f"=== Screen AI ({backend}) ===\n(Copied to clipboard)\n\n{ans}\n")
+    subprocess.Popen(["bash", "-lc", f"footclient --app-id=obuntu-float --title='Obuntu Screen AI' -- bash -lc 'cat \"{tmp}\"; rm -f \"{tmp}\"; echo; read -rp \"Press Enter...\"'"])
+
+
+def cmd_scratchpad(cfg: dict):
+    """Toggle dedicated Hyprland AI scratchpad workspace (Super+X)."""
+    if not shutil.which("hyprctl"):
+        cmd_panel(cfg)
+        return
+    clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout or "[]")
+    has_ai = any(c.get("workspace", {}).get("name") == "special:ai" for c in clients)
+    if not has_ai:
+        # Pick best available AI agent CLI, else open Obuntu AI Hub
+        agent_cmd = "obuntu-ai panel"
+        for tool in ("claude", "codex", "aider"):
+            if shutil.which(tool):
+                agent_cmd = tool
+                break
+        else:
+            m, _ = resolve_model(cfg)
+            if m and shutil.which("ollama"):
+                agent_cmd = f"ollama run {m}"
+        subprocess.Popen(["hyprctl", "dispatch", "exec", f"[workspace special:ai] footclient --app-id=obuntu-ai --title='Obuntu AI Workspace' -- bash -lc '{agent_cmd}; exec bash'"])
+    else:
+        subprocess.run(["hyprctl", "dispatch", "togglespecialworkspace", "ai"], check=False)
+
+
+def cmd_triage(cfg: dict):
+    """Proactive AI self-healing triage from /run/obuntu/monitor.json + diagnostics.json + failed unit logs."""
+    mon = json.loads(pathlib.Path("/run/obuntu/monitor.json").read_text()) if pathlib.Path("/run/obuntu/monitor.json").is_file() else {}
+    diag = json.loads(pathlib.Path("/run/obuntu/diagnostics.json").read_text()) if pathlib.Path("/run/obuntu/diagnostics.json").is_file() else {}
+    failed = mon.get("failed_units", [])
+    logs = {}
+    for u in failed[:3]:
+        r = subprocess.run(["journalctl", "-u", u, "-n", "25", "--no-pager"], capture_output=True, text=True)
+        logs[u] = r.stdout[-2000:]
+
+    payload = {"monitor": mon, "diagnostics_summary": {k: diag.get(k) for k in ("ce_status", "score_pct", "pending_security", "reboot_required")}, "failed_logs": logs}
+    ans, backend = infer(
+        "Give a 1-screen root-cause triage and exact safe copyable fix commands (never destructive) for this Obuntu system state:\n\n" + json.dumps(payload, indent=2),
+        "You are Obuntu's Cyber Essentials Plus & Linux SRE triage assistant.",
+        cfg, task="triage",
+    )
+    out = f"=== Obuntu AI System Triage ({backend}) ===\n\n{ans}\n"
+    if os.environ.get("WAYLAND_DISPLAY") and sys.stdout.isatty() is False:
+        tmp = pathlib.Path(tempfile.mkstemp(prefix="obuntu-triage-", suffix=".txt")[1])
+        tmp.write_text(out)
+        subprocess.Popen(["bash", "-lc", f"footclient --app-id=obuntu-float --title='Obuntu AI Triage' -- bash -lc 'cat \"{tmp}\"; rm -f \"{tmp}\"; echo; read -rp \"Press Enter...\"'"])
+    else:
+        print(out)
+
+
+def cmd_status(cfg: dict, as_json: bool = False):
+    hw = detect_hardware(allow_wake_gpu=False)
+    installed = ollama_list_models(cfg["ollama_url"])
+    running = ollama_running_models(cfg["ollama_url"])
+    active_model, _ = resolve_model(cfg)
+    agents = []
+    for tool in ("claude", "codex", "aider", "ollama", "t3-code"):
+        if shutil.which(tool):
+            agents.append(tool)
+    running_agents = []
+    for tool in ("claude", "codex", "aider"):
+        if subprocess.run(["pgrep", "-x", tool], stdout=subprocess.DEVNULL).returncode == 0:
+            running_agents.append(tool)
+
+    data = {
+        "mode": cfg.get("mode"),
+        "backend": cfg.get("backend"),
+        "active_model": active_model,
+        "installed_models": [m["name"] for m in installed],
+        "loaded_models": [m["name"] for m in running],
+        "installed_agents": agents,
+        "running_agents": running_agents,
+        "hardware": hw,
+    }
+    if as_json:
+        print(json.dumps(data, indent=2))
+        return
+
+    print("=== Obuntu AI-First Hub & Telemetry ===")
+    print(f"Policy:       mode={cfg['mode']} | backend={cfg['backend']} | redact_pii={cfg['redact_pii']}")
+    print(f"Active Model: {active_model or 'none (run: obuntu-ai discover)'}")
+    print(f"Hardware:     {hw['arch']} | {hw['cpus']}T | {hw['ram_gb']} GiB RAM | {hw['gpu_name']}")
+    print(f"Ideal Fit:    {hw['max_gpu_params']}\n")
+    print(f"Installed Local Models ({len(installed)}):")
+    for m in installed:
+        gb = round(m.get("size", 0) / (1024 ** 3), 1)
+        tag = " [LOADED]" if any(r["name"] == m["name"] for r in running) else ""
+        print(f"  - {m['name']} ({gb} GB){tag}")
+    print(f"\nAI Developer Agents: {', '.join(agents) if agents else 'none (Install -> AI)'}")
+    if running_agents:
+        print(f"Active Agents Now:   {', '.join(running_agents)}")
+    if BENCH_FILE.is_file():
+        b = json.loads(BENCH_FILE.read_text())
+        print(f"\nLast Local Benchmark ({b.get('timestamp', '')[:10]}): recommended={b.get('recommended')}")
+        for r in b.get("results", [])[:4]:
+            print(f"  - {r['model']:24s} {r['gen_tok_s']:6.1f} tok/s | TTFT {r['ttft_s']}s | Q={r['quality_score']}/100")
+
+
+def cmd_panel(cfg: dict):
+    script = (
+        "obuntu-ai status; echo; "
+        "echo 'Actions: [d] Discover latest models  [b] Benchmark installed  [o] Optimize model for this PC  [s] Set default model  [t] AI System Triage  [q] Quit'; "
+        "read -rn1 -p 'Choice: ' ch; echo; echo; "
+        "case \"$ch\" in "
+        "  d) obuntu-ai discover ;; "
+        "  b) obuntu-ai benchmark ;; "
+        "  o) read -rp 'Base model to adapt (e.g. from ollama list): ' bm; [[ -n \"$bm\" ]] && obuntu-ai optimize \"$bm\" ;; "
+        "  s) read -rp 'Default model name: ' dm; [[ -n \"$dm\" ]] && obuntu-ai set-model \"$dm\" ;; "
+        "  t) obuntu-ai triage ;; "
+        "esac; echo; read -rp 'Press Enter...'"
+    )
+    if os.environ.get("WAYLAND_DISPLAY"):
+        subprocess.Popen(["bash", "-lc", f"footclient --app-id=obuntu-float --title='Obuntu AI Hub' -- bash -lc '{script}'"])
+    else:
+        cmd_status(cfg)
+
+
+def main():
+    p = argparse.ArgumentParser(description="Obuntu AI-First Engine & Hub")
+    sub = p.add_subparsers(dest="cmd")
+
+    p_ask = sub.add_parser("ask", help="Query active local/hybrid AI (PII-redacted)")
+    p_ask.add_argument("--cmd", action="store_true", help="Return a single safe shell command + 1-line explanation")
+    p_ask.add_argument("--json", action="store_true")
+    p_ask.add_argument("--model", default=None)
+    p_ask.add_argument("prompt", nargs="+")
+
+    p_ov = sub.add_parser("overlay", help="Open native Quickshell AI overlay (Super+A)")
+    p_ov.add_argument("query", nargs="*")
+
+    sub.add_parser("selection", help="AI actions on current Wayland selection/clipboard")
+    sub.add_parser("vision", help="AI explanation/extraction of a screen region")
+    sub.add_parser("scratchpad", help="Toggle Hyprland AI scratchpad workspace (Super+X)")
+    sub.add_parser("triage", help="Proactive AI root-cause triage of system alerts")
+
+    p_disc = sub.add_parser("discover", help="Fetch live latest models & score fit for this hardware")
+    p_disc.add_argument("--json", action="store_true")
+
+    p_bench = sub.add_parser("benchmark", help="Benchmark installed local models on this hardware")
+    p_bench.add_argument("models", nargs="*")
+
+    p_opt = sub.add_parser("optimize", help="Create a hardware-adapted Ollama Modelfile from any base model")
+    p_opt.add_argument("base_model")
+    p_opt.add_argument("--name", default="obuntu-sys")
+
+    sub.add_parser("models", help="List installed local models")
+    p_set = sub.add_parser("set-model", help="Set default local/hybrid model")
+    p_set.add_argument("model")
+
+    p_st = sub.add_parser("status", help="Show AI status and telemetry")
+    p_st.add_argument("--json", action="store_true")
+    sub.add_parser("panel", help="Interactive AI Hub")
+
+    args = p.parse_args()
+    cfg = load_policy()
+    cmd = args.cmd or "panel"
+
+    if cmd == "ask":
+        q = " ".join(args.prompt)
+        if args.cmd:
+            sys_p = (
+                "You are Obuntu's Linux command assistant on Ubuntu 26.04 LTS + Hyprland. "
+                "Output EXACTLY two lines:\n"
+                "CMD: <single safe bash command>\n"
+                "WHY: <brief one-line explanation>\n"
+                "No markdown fences."
+            )
+        else:
+            sys_p = "You are Obuntu's concise local AI assistant on Ubuntu 26.04 LTS + Hyprland. Be direct and practical."
+        ans, backend = infer(q, sys_p, cfg, model=args.model, task="ask-cmd" if args.cmd else "ask")
+        if args.json:
+            cmd_line = ""
+            for ln in ans.splitlines():
+                if ln.startswith("CMD:"):
+                    cmd_line = ln[4:].strip().strip("`")
+                    break
+            print(json.dumps({"backend": backend, "response": ans, "command": cmd_line}))
+        else:
+            print(ans)
+    elif cmd == "overlay":
+        init_q = " ".join(args.query)
+        if os.environ.get("WAYLAND_DISPLAY") and subprocess.run(["pgrep", "-x", "quickshell"], stdout=subprocess.DEVNULL).returncode == 0:
+            QS_AI_TRIGGER.write_text(json.dumps({"query": init_q, "ts": time.time()}) + "\n")
+        else:
+            cmd_panel(cfg)
+    elif cmd == "selection":
+        cmd_selection(cfg)
+    elif cmd == "vision":
+        cmd_vision(cfg)
+    elif cmd == "scratchpad":
+        cmd_scratchpad(cfg)
+    elif cmd == "triage":
+        cmd_triage(cfg)
+    elif cmd == "discover":
+        cmd_discover(as_json=args.json)
+    elif cmd == "benchmark":
+        cmd_benchmark(args.models, cfg)
+    elif cmd == "optimize":
+        cmd_optimize(args.base_model, args.name, cfg)
+    elif cmd == "models":
+        for m in ollama_list_models(cfg["ollama_url"]):
+            print(m["name"])
+    elif cmd == "set-model":
+        USER_CFG_DIR.mkdir(parents=True, exist_ok=True)
+        USER_MODEL_FILE.write_text(args.model.strip() + "\n")
+        print(f"Default Obuntu AI model set to: {args.model.strip()}")
+    elif cmd == "status":
+        cmd_status(cfg, as_json=args.json)
+    else:
+        cmd_panel(cfg)
+
+
+if __name__ == "__main__":
+    main()

@@ -5,14 +5,19 @@ import QtQuick
 import QtQuick.Layouts
 
 // Native Omarchy Quattro-style Command Palette Overlay (Go... / <- Setup... / <- Install...)
+// Supports instant AI handoff: prefix with "? <question>" or "! <command>" and press Enter!
 PanelWindow {
     id: overlay
     required property var theme
+    signal askAiRequested(string query)
+
     property bool open: false
     property string currentMenuId: "root"
     property string query: ""
     property int selectedIndex: 0
     property var menuData: ({})
+
+    readonly property bool aiPrefixActive: overlay.query.trim().startsWith("?") || overlay.query.trim().startsWith("!")
 
     visible: open
     anchors {
@@ -66,16 +71,23 @@ PanelWindow {
     }
 
     function filteredItems() {
+        const q = overlay.query.trim();
+        if (q.startsWith("?") || q.startsWith("!")) {
+            return [{
+                id: "__ai__",
+                icon: q.startsWith("!") ? "!" : "✦",
+                label: (q.startsWith("!") ? "AI Command: " : "Ask Local AI: ") + (q.slice(1).trim() || "...")
+            }];
+        }
         const node = currentNode();
         const items = node.items || [];
-        const q = overlay.query.trim().toLowerCase();
-        if (!q) return items;
-        // Global fuzzy search across all menus when typing!
+        const ql = q.toLowerCase();
+        if (!ql) return items;
         const matches = [];
         for (const key in overlay.menuData) {
             const m = overlay.menuData[key];
             for (const it of (m.items || [])) {
-                if ((it.label || "").toLowerCase().indexOf(q) >= 0) {
+                if ((it.label || "").toLowerCase().indexOf(ql) >= 0) {
                     matches.push(it);
                 }
             }
@@ -84,6 +96,12 @@ PanelWindow {
     }
 
     function activateItem(it) {
+        if (overlay.aiPrefixActive || (it && it.id === "__ai__")) {
+            const q = overlay.query.trim();
+            overlay.open = false;
+            overlay.askAiRequested(q);
+            return;
+        }
         if (!it) return;
         if (it.submenu && overlay.menuData[it.submenu]) {
             overlay.currentMenuId = it.submenu;
@@ -108,31 +126,29 @@ PanelWindow {
         }
     }
 
-    // Backdrop click closes menu
     MouseArea {
         anchors.fill: parent
         onClicked: overlay.open = false
     }
 
-    // Exact Omarchy Quattro obsidian card aesthetic
+    // Crisp Omarchy Quattro obsidian card (thin 1px border, sharp 2px radius)
     Rectangle {
         id: card
         width: 340
-        height: Math.min(540, 72 + Math.max(1, filteredItems().length) * 44)
+        height: Math.min(540, 88 + Math.max(1, filteredItems().length) * 40)
         anchors.centerIn: parent
-        radius: 6
+        radius: 2
         color: overlay.theme.bg
-        border.color: overlay.theme.border
+        border.color: overlay.aiPrefixActive ? overlay.theme.cyan : overlay.theme.border
         border.width: 1
 
-        MouseArea { anchors.fill: parent } // capture clicks inside card
+        MouseArea { anchors.fill: parent }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 8
+            anchors.margins: 12
+            spacing: 6
 
-            // Header ("Go..." or "← Setup..." / "← Install...") + live search
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
@@ -141,7 +157,7 @@ PanelWindow {
                     visible: !!overlay.currentNode().parent
                     text: "←"
                     color: overlay.theme.muted
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                     MouseArea {
                         anchors.fill: parent
                         onClicked: overlay.goBack()
@@ -154,7 +170,7 @@ PanelWindow {
                     text: overlay.query
                     color: overlay.theme.fg
                     font.family: "JetBrains Mono"
-                    font.pixelSize: 15
+                    font.pixelSize: 14
                     clip: true
                     onTextChanged: {
                         overlay.query = text;
@@ -192,7 +208,7 @@ PanelWindow {
                         text: overlay.currentNode().title || "Go..."
                         color: overlay.theme.muted
                         font.family: "JetBrains Mono"
-                        font.pixelSize: 15
+                        font.pixelSize: 14
                         visible: searchInput.text.length === 0
                     }
                 }
@@ -203,7 +219,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                spacing: 4
+                spacing: 2
                 model: overlay.filteredItems()
                 currentIndex: overlay.selectedIndex
 
@@ -213,21 +229,21 @@ PanelWindow {
                     readonly property bool isSelected: index === overlay.selectedIndex
 
                     width: listView.width
-                    height: 40
-                    radius: 4
+                    height: 36
+                    radius: 2
                     color: isSelected ? overlay.theme.surface : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 12
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
 
                         Text {
                             text: modelData.icon || "•"
                             color: isSelected ? overlay.theme.cyan : overlay.theme.fg
                             font.family: "JetBrains Mono"
-                            font.pixelSize: 15
+                            font.pixelSize: 14
                         }
 
                         Text {
@@ -235,7 +251,7 @@ PanelWindow {
                             text: modelData.label || ""
                             color: isSelected ? overlay.theme.cyan : overlay.theme.fg
                             font.family: "JetBrains Mono"
-                            font.pixelSize: 15
+                            font.pixelSize: 14
                             elide: Text.ElideRight
                         }
 
@@ -243,7 +259,7 @@ PanelWindow {
                             visible: !!modelData.submenu
                             text: "›"
                             color: isSelected ? overlay.theme.cyan : overlay.theme.muted
-                            font.pixelSize: 16
+                            font.pixelSize: 15
                         }
                     }
 
@@ -254,6 +270,16 @@ PanelWindow {
                         onClicked: overlay.activateItem(modelData)
                     }
                 }
+            }
+
+            // Ultra-subtle footer hint for inline AI
+            Text {
+                Layout.fillWidth: true
+                text: "? ask AI   ! cmd   Super+A overlay"
+                color: overlay.theme.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 10
+                horizontalAlignment: Text.AlignRight
             }
         }
     }

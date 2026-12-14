@@ -32,10 +32,14 @@
       "title": "Trigger...",
       "parent": "root",
       "items": [
+        {"id": "ask_ai",      "icon": "✦", "label": "Ask Local AI (Super+A)",  "action": "obuntu-ai overlay"},
+        {"id": "ai_scratch",  "icon": "󰚩", "label": "AI Workspace (Super+X)",  "action": "obuntu-ai scratchpad"},
+        {"id": "ai_sel",      "icon": "󰆏", "label": "Selection AI (Super+Shift+A)", "action": "obuntu-ai selection"},
+        {"id": "ai_vis",      "icon": "󰄀", "label": "Screen Vision AI",        "action": "obuntu-ai vision"},
+        {"id": "ai_hub",      "icon": "󰒓", "label": "AI Hub, Models & Benchmarks", "submenu": "trigger.ai"},
         {"id": "quick",       "icon": "⚡", "label": "Quick Actions",          "action": "obuntu-quick-actions"},
-        {"id": "ai_diag",     "icon": "✦", "label": "AI & CE+ Diagnostics",   "action": "obuntu-diag --interactive"},
+        {"id": "ai_diag",     "icon": "󰒃", "label": "AI & CE+ Diagnostics",   "action": "obuntu-diag --interactive"},
         {"id": "dictate",     "icon": "󰍬", "label": "AI Voice Dictation",     "action": "obuntu-dictate toggle"},
-        {"id": "ai_agents",   "icon": "󰚩", "label": "AI Agents & Usage",      "action": "obuntu-ai panel"},
         {"id": "tailscale",   "icon": "󰖂", "label": "Tailscale & Taildrop",   "action": "obuntu-tailscale menu"},
         {"id": "toggle",      "icon": "󰔡", "label": "Toggle",                 "submenu": "trigger.toggle"},
         {"id": "capture",     "icon": "󰄀", "label": "Capture",                "submenu": "trigger.capture"},
@@ -46,6 +50,17 @@
         {"id": "transcode",   "icon": "󰕧", "label": "Transcode Media",        "action": "obuntu-transcode"},
         {"id": "hardware",    "icon": "󰍛", "label": "Hardware",               "submenu": "trigger.hardware"},
         {"id": "speedtest",   "icon": "󰓅", "label": "Speed Test",             "submenu": "trigger.speedtest"}
+      ]
+    },
+    "trigger.ai": {
+      "title": "AI Hub...",
+      "parent": "trigger",
+      "items": [
+        {"id": "ai_panel",    "icon": "󰚩", "label": "AI Hub & Telemetry",           "action": "obuntu-ai panel"},
+        {"id": "ai_disc",     "icon": "󰍉", "label": "Discover Latest Models (Live)", "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-ai discover; echo; read -rp \"Press Enter...\"'"},
+        {"id": "ai_bench",    "icon": "󰓅", "label": "Benchmark Local Models",       "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-ai benchmark; echo; read -rp \"Press Enter...\"'"},
+        {"id": "ai_triage",   "icon": "󰒃", "label": "AI System & Alert Triage",     "action": "obuntu-ai triage"},
+        {"id": "ai_dict_set", "icon": "󰍬", "label": "OpenWhisper Dictation Setup",  "action": "obuntu-dictate setup"}
       ]
     },
     "trigger.toggle": {
@@ -212,8 +227,8 @@
       "title": "Install AI...",
       "parent": "install",
       "items": [
-        {"id": "ai_ollama",   "icon": "󰚩", "label": "Ollama (Local LLM Engine)",      "action": "obuntu-install-item ollama"},
-        {"id": "ai_whisper",  "icon": "󰍬", "label": "Local Whisper Voice Dictation",  "action": "obuntu-install-item whisper"},
+        {"id": "ai_ollama",   "icon": "󰚩", "label": "Ollama (Any Local LLM / GGUF)",  "action": "obuntu-install-item ollama"},
+        {"id": "ai_whisper",  "icon": "󰍬", "label": "OpenWhisper Voice Dictation",    "action": "obuntu-install-item whisper"},
         {"id": "ai_claude",   "icon": "✦", "label": "Claude Code CLI",                "action": "obuntu-install-item claude-code"},
         {"id": "ai_codex",    "icon": "✦", "label": "OpenAI Codex CLI",               "action": "obuntu-install-item codex-cli"},
         {"id": "ai_t3",       "icon": "✦", "label": "T3 Code",                        "action": "obuntu-install-item t3-code"},

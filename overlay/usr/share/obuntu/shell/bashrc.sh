@@ -1,4 +1,4 @@
-# Obuntu Omarchy Shell Environment (sourced from ~/.bashrc)
+# Obuntu Omarchy AI-First Shell Environment (sourced from ~/.bashrc)
 export EDITOR="nvim"
 export VISUAL="nvim"
 export PAGER="less -FRX"
@@ -19,6 +19,34 @@ alias lg="lazygit"
 alias ld="lazydocker"
 alias diag="obuntu-diag"
 alias ceplus="obuntu-diag --ai"
+
+# AI-First zero-RAM shell helpers (invoke local/hybrid AI only when called)
+ai() {
+  if [[ $# -eq 0 ]]; then
+    obuntu-ai status
+    return
+  fi
+  local res cmd_line
+  res="$(obuntu-ai ask --cmd "$*")"
+  printf '%s\n' "$res"
+  cmd_line="$(printf '%s\n' "$res" | sed -n 's/^CMD:[[:space:]]*//p' | head -n1 | tr -d '`')"
+  if [[ -n "$cmd_line" ]]; then
+    read -r -p "Run this command? [y/N] " ans
+    if [[ "$ans" =~ ^[Yy]$ ]]; then
+      eval "$cmd_line"
+    fi
+  fi
+}
+
+wtf() {
+  local last_cmd
+  last_cmd="$(fc -ln -1 2>/dev/null | sed 's/^[[:space:]]*//')"
+  if [[ -z "$last_cmd" ]]; then
+    echo "No previous command in history."
+    return 1
+  fi
+  obuntu-ai ask "My previous Linux command on Ubuntu 26.04 failed or behaved unexpectedly: \`${last_cmd}\`. Explain likely causes and the safest fix concisely."
+}
 
 # Intelligent directory navigation, prompt & env hooks
 command -v starship >/dev/null 2>&1 && eval "$(starship init bash)"

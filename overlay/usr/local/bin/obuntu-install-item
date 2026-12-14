@@ -12,13 +12,14 @@ install_action() {
     ollama)
       echo "Installing Ollama local LLM inference engine..."
       curl -fsSL https://ollama.com/install.sh | sh
-      echo "Pull default diagnostics model: ollama pull llama3.2"
+      echo "Discover latest models for your hardware: obuntu-ai discover"
+      echo "Pull any model & adapt it to this PC:     ollama pull <model> && obuntu-ai optimize <model>"
       ;;
     whisper)
-      echo "Installing local offline faster-whisper voice dictation (en-GB)..."
+      echo "Installing local offline OpenWhisper (faster-whisper) voice dictation (en-GB)..."
       python3 -m venv "${HOME}/.local/share/obuntu/dictate-venv"
       "${HOME}/.local/share/obuntu/dictate-venv/bin/pip" install --upgrade pip faster-whisper
-      echo "Local Whisper installed! Press Alt+Space to dictate."
+      echo "Local OpenWhisper installed! Press Alt+Space to dictate (switch model: obuntu-dictate model distil-large-v3)."
       ;;
     claude-code)
       echo "Installing Claude Code CLI..."

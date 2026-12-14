@@ -197,7 +197,7 @@ def redact_report(report: dict) -> dict:
 
 
 def run_ai_triage(report: dict) -> str:
-    policy = {"ai": {"mode": "local", "ollama_url": "http://127.0.0.1:11434", "ollama_model": "llama3.2", "redact_pii": True}}
+    policy = {"ai": {"mode": "local", "ollama_url": "http://127.0.0.1:11434", "model": "auto", "redact_pii": True}}
     if AI_POLICY.is_file():
         try:
             policy = tomllib.loads(AI_POLICY.read_text())
@@ -214,26 +214,44 @@ def run_ai_triage(report: dict) -> str:
         + json.dumps(payload_report, indent=2)
     )
 
-    # Attempt local Ollama inference first (zero data leaves device — CE+ safe!)
+    # Resolve dynamic model (user choice -> obuntu-sys -> benchmark winner -> any installed Ollama model)
     ollama_url = ai_cfg.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
-    model = ai_cfg.get("ollama_model", "llama3.2")
-    try:
-        req = urllib.request.Request(
-            f"{ollama_url}/api/generate",
-            data=json.dumps({"model": model, "prompt": prompt, "stream": False}).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.loads(resp.read().decode())
-            if data.get("response"):
-                return f"[AI Triage — Local Ollama ({model}), PII Redacted]\n\n" + data["response"].strip()
-    except Exception:
-        pass
+    model = ai_cfg.get("model", ai_cfg.get("ollama_model", "auto"))
+    user_m = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "obuntu/ai-model"
+    if user_m.is_file() and user_m.read_text().strip():
+        model = user_m.read_text().strip()
+    if model == "auto":
+        try:
+            with urllib.request.urlopen(f"{ollama_url}/api/tags", timeout=3) as r:
+                names = [m["name"] for m in json.loads(r.read().decode()).get("models", []) if "embed" not in m["name"].lower()]
+            if "obuntu-sys:latest" in names:
+                model = "obuntu-sys:latest"
+            elif names:
+                model = names[0]
+            else:
+                model = ""
+        except Exception:
+            model = ""
+
+    # Attempt local Ollama inference first (zero data leaves device — CE+ safe!)
+    if model:
+        try:
+            req = urllib.request.Request(
+                f"{ollama_url}/api/generate",
+                data=json.dumps({"model": model, "prompt": prompt, "stream": False}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode())
+                if data.get("response"):
+                    return f"[AI Triage — Local Ollama ({model}), PII Redacted]\n\n" + data["response"].strip()
+        except Exception:
+            pass
 
     # Deterministic expert fallback engine (always works offline / air-gapped)
     lines = [
-        "[AI Diagnostics — Deterministic Local Expert Engine (Ollama offline; run 'ollama pull llama3.2' for generative triage)]",
+        "[AI Diagnostics — Deterministic Local Expert Engine (Ollama offline; run 'obuntu-ai discover' to pick & pull any local model)]",
         "",
         f"Overall Score: {report['score_pct']}% ({report['passed']}/{report['total']} checks passed) | CE+ Status: {report['ce_status']}",
         "",
@@ -255,7 +273,7 @@ def run_ai_triage(report: dict) -> str:
             "CE-07": "Reinstall using the Obuntu Enterprise ISO profile with LUKS2 Full-Disk Encryption enabled.",
             "CE-08": "Remove NOPASSWD entries from /etc/sudoers and /etc/sudoers.d/.",
             "QL-01": "Install official Qualys Cloud Agent .deb via obuntu-setup qualys.",
-            "DE-01": "Reinstall desktop packages: sudo apt install -y obuntu-enterprise",
+            "DE-01": "Reinstall desktop packages: sudo apt install -y hyprland quickshell foot greetd tuigreet",
             "SY-01": "Inspect failed units: systemctl --failed && journalctl -p err -b",
         }
         for i, c in enumerate(failing, 1):
