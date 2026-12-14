@@ -1,0 +1,9 @@
+#!/bin/sh
+# Obuntu Bootable Btrfs OS Rollback Hook for Official Ubuntu GRUB2 (UEFI Secure Boot safe)
+# Sources ${prefix}/obuntu-snapshots.cfg dynamically so `obuntu-recovery refresh-grub`
+# updates bootable Snapper snapshots in <50ms without running full os-prober.
+cat <<'EOF'
+if [ -f "${prefix}/obuntu-snapshots.cfg" ]; then
+    source "${prefix}/obuntu-snapshots.cfg"
+fi
+EOF

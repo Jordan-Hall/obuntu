@@ -97,6 +97,7 @@ apt-get install -y --no-install-recommends \
   thunar imv zathura mpv \
   fontconfig fonts-inter fonts-jetbrains-mono fonts-firacode fonts-noto-core fonts-noto-color-emoji fonts-font-awesome \
   ufw apparmor apparmor-utils auditd fail2ban libpam-pwquality \
+  btrfs-progs snapper \
   unattended-upgrades apt-listchanges update-notifier-common fwupd \
   power-profiles-daemon brightnessctl playerctl upower pciutils usbutils \
   systemd-zram-generator systemd-oomd \
@@ -120,8 +121,9 @@ chmod 0600 /etc/netplan/01-network-manager-all.yaml
 
 echo "[obuntu 5/7] Deploying clean Obuntu FHS overlay & applying adaptive hardware tuning..."
 cp -a "${OVERLAY_SRC}/." /
-chmod 0755 /usr/local/bin/obuntu* /usr/local/lib/obuntu/*.sh
+chmod 0755 /usr/local/bin/obuntu* /usr/local/lib/obuntu/*.sh /etc/grub.d/41_obuntu_snapshots
 /usr/local/bin/obuntu-hardware-tune apply || true
+/usr/local/bin/obuntu-recovery setup-btrfs || true
 
 mkdir -p /etc/greetd
 if [[ -f /etc/greetd/config.toml && ! -f /etc/greetd/config.toml.ubuntu-orig ]]; then

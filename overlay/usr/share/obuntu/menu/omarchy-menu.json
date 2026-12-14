@@ -347,7 +347,7 @@
         {"id": "sys_susp",    "icon": "󰤄", "label": "Suspend",              "action": "systemctl suspend"},
         {"id": "sys_hib",     "icon": "󰋊", "label": "Hibernate",            "action": "systemctl hibernate"},
         {"id": "sys_logout",  "icon": "󰍃", "label": "Logout",               "action": "hyprctl dispatch exit"},
-        {"id": "sys_snap",    "icon": "󰕌", "label": "Config Snapshots",     "action": "obuntu-recovery menu"},
+        {"id": "sys_snap",    "icon": "󰕌", "label": "OS Rollback & Snapshots", "action": "obuntu-recovery menu"},
         {"id": "sys_reboot",  "icon": "󰜉", "label": "Reboot",               "action": "systemctl reboot"},
         {"id": "sys_bios",    "icon": "󰘚", "label": "Reboot to BIOS / UEFI","action": "systemctl reboot --firmware-setup"},
         {"id": "sys_power",   "icon": "󰐥", "label": "Shutdown",             "action": "systemctl poweroff"}

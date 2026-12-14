@@ -1,0 +1,3 @@
+// Obuntu Automatic Pre/Post APT Btrfs OS Snapshots (instant CoW, zero-op on ext4/containers)
+DPkg::Pre-Invoke  {"if [ -x /usr/local/bin/obuntu-recovery ]; then /usr/local/bin/obuntu-recovery --apt-pre  || true; fi";};
+DPkg::Post-Invoke {"if [ -x /usr/local/bin/obuntu-recovery ]; then /usr/local/bin/obuntu-recovery --apt-post || true; fi";};
