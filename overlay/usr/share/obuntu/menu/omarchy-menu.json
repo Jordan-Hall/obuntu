@@ -127,8 +127,9 @@
       "title": "Setup...",
       "parent": "root",
       "items": [
-        {"id": "defaults",    "icon": "★", "label": "Defaults",  "submenu": "setup.defaults"},
-        {"id": "plugins",     "icon": "󰐱", "label": "Plugins",   "action": "obuntu-setup plugins"},
+        {"id": "defaults",    "icon": "★", "label": "Defaults",    "submenu": "setup.defaults"},
+        {"id": "performance", "icon": "⚡", "label": "Performance", "submenu": "setup.performance"},
+        {"id": "plugins",     "icon": "󰐱", "label": "Plugins",     "action": "obuntu-setup plugins"},
         {"id": "security",    "icon": "󰌋", "label": "Security",  "submenu": "setup.security"},
         {"id": "git",         "icon": "󰊤", "label": "Git",       "action": "obuntu-setup git"},
         {"id": "config",      "icon": "󰒓", "label": "Config",    "submenu": "setup.config"},
@@ -145,11 +146,27 @@
         {"id": "def_profile", "icon": "󰒓", "label": "Profile (Enterprise / Dev / Standard)", "action": "obuntu-setup profile"},
         {"id": "def_dict",    "icon": "󰍬", "label": "AI Dictation (Whisper / Voxtype)",      "action": "obuntu-dictate setup"},
         {"id": "def_ai",      "icon": "✦", "label": "AI Policy & Local LLM",                 "action": "obuntu-setup ai-policy"},
-        {"id": "def_power",   "icon": "󰁹", "label": "Power Profile",                         "action": "obuntu-setup power"},
+        {"id": "def_power",   "icon": "󰁹", "label": "Power & Performance Modes",             "submenu": "setup.performance"},
         {"id": "def_awake",   "icon": "󰅶", "label": "Keep-Awake Apps (AC / Lid)",            "action": "obuntu-awake menu"},
         {"id": "def_audio",   "icon": "󰕾", "label": "Audio Output & Input",                  "action": "obuntu-setup audio"},
         {"id": "def_bt",      "icon": "󰂯", "label": "Bluetooth",                             "action": "obuntu-setup bluetooth"},
         {"id": "def_disp",    "icon": "󰍹", "label": "Displays",                              "action": "obuntu-setup display"}
+      ]
+    },
+    "setup.performance": {
+      "title": "Performance...",
+      "parent": "setup",
+      "items": [
+        {"id": "perf_hyper",   "icon": "⚡", "label": "Hyper Performance Mode",            "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power mode hyper; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_bal",     "icon": "◈", "label": "Balanced Mode (Default)",           "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power mode balanced; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_quiet",   "icon": "󰌪", "label": "Quiet / Battery Saver Mode",        "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power mode quiet; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_z_lz4",   "icon": "󰍛", "label": "ZRAM: LZ4 (Fastest / Low Latency)", "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power zram lz4; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_z_zstd",  "icon": "󰍛", "label": "ZRAM: ZSTD (Max RAM Savings)",      "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power zram zstd; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_z_off",   "icon": "󰍛", "label": "ZRAM: Off (Pure RAM Only)",         "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power zram off; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_bat80",   "icon": "󰁹", "label": "Battery Cap: 80% (Lifespan)",       "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power threshold 80; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_bat90",   "icon": "󰁹", "label": "Battery Cap: 90% (Default)",        "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power threshold 90; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_bat100",  "icon": "󰁹", "label": "Battery Cap: 100% (Full Travel)",   "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power threshold 100; echo; read -rp \"Press Enter...\"'"},
+        {"id": "perf_status",  "icon": "󰋼", "label": "Show Power & Performance Status",   "action": "footclient --app-id=obuntu-float -e bash -lc 'obuntu-power status; echo; read -rp \"Press Enter...\"'"}
       ]
     },
     "setup.security": {

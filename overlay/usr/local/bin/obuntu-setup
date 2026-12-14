@@ -94,7 +94,7 @@ case "$mod" in
     obuntu_term_run "Region & Locale" bash -lc "localectl status; echo; timedatectl status; read -rp 'Press Enter...'"
     ;;
   power)
-    obuntu_term_run "Power Profiles" bash -lc "obuntu-power status; echo; read -rp 'Select profile (power-saver / balanced / performance, blank to keep): ' p; [[ -n \"\$p\" ]] && obuntu-power set \"\$p\"; read -rp 'Press Enter...'"
+    exec obuntu-power menu
     ;;
   fingerprint)
     obuntu_term_run "Fingerprint Setup" bash -lc "echo '=== Fingerprint (fprintd + PAM) ==='; if ! command -v fprintd-enroll >/dev/null; then echo 'Install via: obuntu-pkg install fprintd && sudo apt install -y libpam-fprintd'; else fprintd-enroll && sudo pam-auth-update --enable fprintd; fi; read -rp 'Press Enter...'"

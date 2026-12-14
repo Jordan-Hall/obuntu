@@ -1,19 +1,174 @@
 #!/usr/bin/env bash
+# Obuntu Performance Modes, Power Profiles, ZRAM Compression & Battery Threshold Controller
+# Modes:
+#   hyper     - Max CPU performance governor, swappiness=1, ultra-fast lz4 ZRAM, Hyprland VFR off
+#   balanced  - Balanced CPU profile, swappiness=10, lz4 (>=32GB) / zstd (<32GB), Hyprland VFR on
+#   quiet     - Power-saver CPU profile, swappiness=20, zstd ZRAM, Hyprland VFR on + animations off
+# ZRAM:
+#   lz4       - ~4x faster compression/decompression (lowest latency, best for hyper performance)
+#   zstd      - Tightest RAM compression (best for 8-16 GB laptops)
+#   off       - Pure uncompressed RAM only (zero swap compression)
 set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+MODE_FILE="/etc/obuntu/perf-mode"
+ZRAM_CONF="/etc/systemd/zram-generator.conf"
+
+current_mode() {
+  cat "$MODE_FILE" 2>/dev/null || echo "balanced"
+}
+
+current_zram() {
+  if [[ ! -s "$ZRAM_CONF" ]] || ! grep -q '^\[zram0\]' "$ZRAM_CONF" 2>/dev/null; then
+    echo "off"
+  else
+    sed -n 's/^compression-algorithm[[:space:]]*=[[:space:]]*//p' "$ZRAM_CONF" | head -n1
+  fi
+}
+
+set_zram() {
+  local algo="${1:?Usage: obuntu-power zram <lz4|zstd|off>}"
+  case "$algo" in
+    lz4|zstd)
+      sudo tee "$ZRAM_CONF" >/dev/null <<EOF
+# Managed by obuntu-power zram ${algo}
+[zram0]
+zram-size = min(ram / 2, 16384)
+compression-algorithm = ${algo}
+swap-priority = 100
+EOF
+      sudo systemctl daemon-reload 2>/dev/null || true
+      sudo swapoff /dev/zram0 2>/dev/null || true
+      sudo systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
+      echo "ZRAM compression set to: ${algo}"
+      obuntu_notify "Performance / ZRAM" "ZRAM compression switched to ${algo^^}"
+      ;;
+    off)
+      sudo tee "$ZRAM_CONF" >/dev/null <<'EOF'
+# ZRAM disabled by obuntu-power zram off (pure uncompressed RAM only)
+EOF
+      sudo swapoff /dev/zram0 2>/dev/null || true
+      sudo systemctl stop systemd-zram-setup@zram0.service 2>/dev/null || true
+      sudo systemctl daemon-reload 2>/dev/null || true
+      echo "ZRAM disabled (pure uncompressed RAM only)."
+      obuntu_notify "Performance / ZRAM" "ZRAM disabled — pure uncompressed RAM mode"
+      ;;
+    *)
+      echo "Invalid ZRAM mode: ${algo} (expected: lz4, zstd, or off)" >&2
+      exit 1
+      ;;
+  esac
+}
+
+set_perf_mode() {
+  local mode="${1:?Usage: obuntu-power mode <hyper|balanced|quiet>}"
+  local ram_gb
+  ram_gb="$(awk '/MemTotal:/ {printf "%d", $2/1048576}' /proc/meminfo 2>/dev/null || echo 16)"
+
+  case "$mode" in
+    hyper|performance)
+      mode="hyper"
+      powerprofilesctl set performance 2>/dev/null || true
+      for gov in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+        [[ -w "$gov" ]] && echo performance | sudo tee "$gov" >/dev/null 2>&1 || true
+      done
+      sudo sysctl -qw vm.swappiness=1 vm.dirty_background_ratio=5 vm.dirty_ratio=15 2>/dev/null || true
+      if [[ "$(current_zram)" == "zstd" ]]; then
+        set_zram lz4 >/dev/null 2>&1 || true
+      fi
+      hyprctl keyword misc:vfr false >/dev/null 2>&1 || true
+      hyprctl keyword animations:enabled true >/dev/null 2>&1 || true
+      ;;
+    balanced)
+      powerprofilesctl set balanced 2>/dev/null || true
+      sudo sysctl -qw vm.swappiness=10 vm.dirty_background_ratio=10 vm.dirty_ratio=20 2>/dev/null || true
+      if [[ "$ram_gb" -lt 32 && "$(current_zram)" == "lz4" ]]; then
+        set_zram zstd >/dev/null 2>&1 || true
+      fi
+      hyprctl keyword misc:vfr true >/dev/null 2>&1 || true
+      hyprctl keyword animations:enabled true >/dev/null 2>&1 || true
+      ;;
+    quiet|power-saver)
+      mode="quiet"
+      powerprofilesctl set power-saver 2>/dev/null || true
+      sudo sysctl -qw vm.swappiness=20 2>/dev/null || true
+      if [[ "$(current_zram)" != "off" ]]; then
+        set_zram zstd >/dev/null 2>&1 || true
+      fi
+      hyprctl keyword misc:vfr true >/dev/null 2>&1 || true
+      hyprctl keyword animations:enabled false >/dev/null 2>&1 || true
+      ;;
+    *)
+      echo "Invalid mode: ${mode} (expected: hyper, balanced, or quiet)" >&2
+      exit 1
+      ;;
+  esac
+
+  echo "$mode" | sudo tee "$MODE_FILE" >/dev/null 2>&1 || true
+  echo "Obuntu performance mode set to: ${mode}"
+  obuntu_notify "Performance Mode" "Switched to: ${mode^^}"
+}
+
+show_status() {
+  echo "=== Obuntu Performance & Power Status ==="
+  echo "Performance Mode:     $(current_mode)"
+  echo "Power Profile:        $(powerprofilesctl get 2>/dev/null || echo 'unavailable')"
+  echo "ZRAM Compression:     $(current_zram)"
+  echo "vm.swappiness:        $(cat /proc/sys/vm/swappiness 2>/dev/null || echo '?')"
+  if [[ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ]]; then
+    echo "CPU Governor (cpu0):  $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+  fi
+  for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+    [[ -r "$f" ]] && echo "Battery Charge Cap:   $(cat "$f")%"
+  done
+  echo
+  upower -i "$(upower -e 2>/dev/null | grep BAT | head -n1)" 2>/dev/null | grep -E 'state|percentage|time to|capacity|energy-full' || echo "AC Desktop (no battery)"
+}
+
+show_menu() {
+  local m z
+  m="$(current_mode)"
+  z="$(current_zram)"
+  local items=(
+    "⚡  Hyper Performance (Max CPU, swappiness=1, LZ4 ZRAM, VFR off)"
+    "◈  Balanced (Default — snappy + RTX D3cold sleep)"
+    "󰌪  Quiet / Battery Saver (Power-saver, ZSTD ZRAM, VFR on)"
+    "󰍛  ZRAM: LZ4 (Fastest / Lowest Latency)"
+    "󰍛  ZRAM: ZSTD (Tightest Compression for 8-16GB RAM)"
+    "󰍛  ZRAM: Off (Pure Uncompressed RAM Only)"
+    "󰁹  Battery Charge Cap: 80% (Max battery lifespan)"
+    "󰁹  Battery Charge Cap: 90% (Balanced default)"
+    "󰁹  Battery Charge Cap: 100% (Full travel charge)"
+    "󰅶  Keep-Awake Apps (AC / Lid-Closed Mode)"
+    "󰋼  Show Detailed Status (mode=${m}, zram=${z})"
+  )
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v fuzzel >/dev/null 2>&1; then
+    local sel
+    sel="$(printf '%s\n' "${items[@]}" | fuzzel --dmenu --prompt="Performance [${m}/${z}] ❯ " --width=62 --lines=11 || true)"
+    case "$sel" in
+      *"Hyper Performance"*) obuntu_term_run "Hyper Performance" bash -lc "obuntu-power mode hyper; sleep 1" ;;
+      *"Balanced"*)          obuntu_term_run "Balanced Mode" bash -lc "obuntu-power mode balanced; sleep 1" ;;
+      *"Quiet"*)             obuntu_term_run "Quiet Mode" bash -lc "obuntu-power mode quiet; sleep 1" ;;
+      *"ZRAM: LZ4"*)         obuntu_term_run "ZRAM LZ4" bash -lc "obuntu-power zram lz4; sleep 1" ;;
+      *"ZRAM: ZSTD"*)        obuntu_term_run "ZRAM ZSTD" bash -lc "obuntu-power zram zstd; sleep 1" ;;
+      *"ZRAM: Off"*)         obuntu_term_run "ZRAM Off" bash -lc "obuntu-power zram off; sleep 1" ;;
+      *"Cap: 80%"*)          obuntu_term_run "Battery Cap" bash -lc "obuntu-power threshold 80; sleep 1" ;;
+      *"Cap: 90%"*)          obuntu_term_run "Battery Cap" bash -lc "obuntu-power threshold 90; sleep 1" ;;
+      *"Cap: 100%"*)         obuntu_term_run "Battery Cap" bash -lc "obuntu-power threshold 100; sleep 1" ;;
+      *"Keep-Awake"*)        obuntu-awake menu ;;
+      *"Show Detailed"*)     obuntu_term_run "Performance Status" bash -lc "obuntu-power status; echo; read -rp 'Press Enter...'" ;;
+    esac
+  else
+    show_status
+  fi
+}
+
 case "${1:-status}" in
-  status)
-    echo "Active Power Profile: $(powerprofilesctl get 2>/dev/null || echo 'unavailable')"
-    powerprofilesctl list 2>/dev/null || true
-    echo
-    for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
-      [[ -r "$f" ]] && echo "Battery Charge Cap:   $(cat "$f")% (change with: obuntu-power threshold 80|90|100)"
-    done
-    upower -i "$(upower -e 2>/dev/null | grep BAT | head -n1)" 2>/dev/null | grep -E 'state|percentage|time to|capacity|energy-full' || echo "AC Desktop (no battery)"
-    ;;
-  set)
-    powerprofilesctl set "${2:?Profile required: power-saver|balanced|performance}"
-    echo "Power profile set to: $2"
-    ;;
+  status)    show_status ;;
+  menu)      show_menu ;;
+  mode)      set_perf_mode "${2:-}" ;;
+  zram)      set_zram "${2:-}" ;;
+  set)       powerprofilesctl set "${2:?Profile required: power-saver|balanced|performance}" && echo "Power profile set to: $2" ;;
   threshold)
     pct="${2:?Percentage required (e.g. 80, 90, 100)}"
     applied=0
@@ -21,12 +176,13 @@ case "${1:-status}" in
       if [[ -e "$f" ]]; then
         echo "$pct" | sudo tee "$f" >/dev/null
         echo "Battery charge threshold set to ${pct}% ($f)"
+        obuntu_notify "Battery Charge Cap" "Set to ${pct}%"
         applied=1
       fi
     done
     [[ "$applied" -eq 1 ]] || echo "Battery charge threshold not supported by this hardware."
     ;;
   *)
-    echo "Usage: obuntu-power {status|set <power-saver|balanced|performance>|threshold <80|90|100>}"
+    echo "Usage: obuntu-power {status|menu|mode <hyper|balanced|quiet>|zram <lz4|zstd|off>|set <power-saver|balanced|performance>|threshold <80|90|100>}"
     ;;
 esac
