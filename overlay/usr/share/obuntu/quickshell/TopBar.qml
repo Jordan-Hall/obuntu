@@ -27,6 +27,7 @@ PanelWindow {
     property string batText: ""
     property bool dictateActive: false
     property bool aiLive: false
+    property string awakeLabel: ""
 
     readonly property int aiCount: (bar.monState.ai && bar.monState.ai.active_count) ? bar.monState.ai.active_count : 0
     readonly property bool hasAlert: (bar.monState.status && bar.monState.status !== "OK") || ((bar.diagState.pending_security || 0) > 0)
@@ -46,22 +47,25 @@ PanelWindow {
     Process {
         id: statusProc
         command: ["bash", "-lc", "
+            command -v obuntu-awake >/dev/null 2>&1 && obuntu-awake sync >/dev/null 2>&1 || true;
             vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{if($3==\"[MUTED]\") print \"MUTE\"; else printf \"%d%%\", $2*100}');
             net=$(nmcli -t -f STATE,CONNECTION dev 2>/dev/null | awk -F: '$1==\"connected\"{print $2; exit}');
             bat=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1);
             dic=$(test -f /tmp/obuntu-dictate.pid && echo 1 || echo 0);
             ail=$(test -f /tmp/obuntu-ai-active.json && echo 1 || echo 0);
-            printf '%s|%s|%s|%s|%s' \"${vol:-}\" \"${net:-}\" \"${bat:-}\" \"$dic\" \"$ail\"
+            awk_lbl=$(cat /tmp/obuntu-awake.active 2>/dev/null | head -n1);
+            printf '%s|%s|%s|%s|%s|%s' \"${vol:-}\" \"${net:-}\" \"${bat:-}\" \"$dic\" \"$ail\" \"${awk_lbl:-}\"
         "]
         stdout: SplitParser {
             onRead: data => {
                 const parts = data.trim().split("|");
-                if (parts.length >= 5) {
+                if (parts.length >= 6) {
                     bar.volText = parts[0];
                     bar.netText = parts[1];
                     bar.batText = parts[2] ? (parts[2] + "%") : "";
                     bar.dictateActive = parts[3] === "1";
                     bar.aiLive = parts[4] === "1";
+                    bar.awakeLabel = parts[5] || "";
                 }
             }
         }
@@ -177,6 +181,24 @@ PanelWindow {
         // RIGHT: Minimal monochrome glyphs + silent-until-needed AI & System alert dots
         Row {
             spacing: 12
+
+            // Keep-Awake indicator (left-click: menu/pick app, right-click: manual stay-awake toggle)
+            Text {
+                text: bar.awakeLabel !== "" ? ("󰅶 " + bar.awakeLabel) : "󰅶"
+                color: bar.awakeLabel !== "" ? bar.theme.accent : bar.theme.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 11
+                font.bold: bar.awakeLabel !== ""
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) bar.runCmd("obuntu-awake force toggle");
+                        else bar.runCmd("obuntu-awake menu");
+                    }
+                }
+            }
 
             // Active AI / Local Model indicator (lights up cyan when active, subtle click for Super+A)
             Text {

@@ -1,0 +1,320 @@
+#!/usr/bin/env bash
+# Obuntu Smart Keep-Awake Manager (AC-only by default, CE+ screen lock stays active!)
+# Keeps the machine awake (with locked screen & display off, even with lid closed on AC)
+# whenever any configured app (e.g. t3-code, ollama, docker, etc.) is running or placed
+# in the Keep-Awake drop zone (special:awake). Works with ANY app, not tied to Tailscale!
+#
+# Usage:
+#   obuntu-awake pick               Pick any open app window to permanently keep awake on AC
+#   obuntu-awake zone               Send active window to Keep-Awake drop zone & save its app class
+#   obuntu-awake add <app>          Add window class or process name to ~/.config/obuntu/keep-awake-apps.conf
+#   obuntu-awake remove <app>       Remove app from Keep-Awake list
+#   obuntu-awake list               Show configured Keep-Awake apps & live status
+#   obuntu-awake force [on|off|toggle]  Manual stay-awake override
+#   obuntu-awake mode <ac|always>   Require AC power (default, bag-safe) or allow battery
+#   obuntu-awake sync               Evaluate rules & hold/release systemd-inhibit lock (called by TopBar)
+#   obuntu-awake status [--short]   Print current Keep-Awake state
+#   obuntu-awake menu               Interactive Fuzzel / terminal manager
+set -euo pipefail
+source /usr/local/lib/obuntu/common.sh
+
+CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/obuntu"
+APPS_FILE="${CFG_DIR}/keep-awake-apps.conf"
+MODE_FILE="${CFG_DIR}/keep-awake-mode"
+ACTIVE_FILE="/tmp/obuntu-awake.active"
+FORCE_FILE="/tmp/obuntu-awake.force"
+PID_FILE="/tmp/obuntu-awake.inhibit.pid"
+
+ensure_defaults() {
+  mkdir -p "$CFG_DIR"
+  if [[ ! -f "$APPS_FILE" ]]; then
+    cat > "$APPS_FILE" <<'EOF'
+# Obuntu Keep-Awake Apps (one Hyprland window class or process name per line, case-insensitive)
+# Empty by default — nothing keeps your machine awake until you add an app.
+# Whenever any app listed here is running while on AC power, Obuntu blocks sleep & lid-suspend
+# while STILL locking the screen (5 min) and turning off the display (CE+ compliant).
+# Add apps easily via: Super+Ctrl+Alt+A (pick window), Super+Shift+K (drop zone), or `obuntu-awake add <name>`
+EOF
+  fi
+  [[ -f "$MODE_FILE" ]] || echo "ac" > "$MODE_FILE"
+}
+
+is_on_ac() {
+  local found_supply=0
+  for ps in /sys/class/power_supply/*; do
+    [[ -d "$ps" ]] || continue
+    local ptype
+    ptype="$(cat "$ps/type" 2>/dev/null || true)"
+    if [[ "$ptype" == "Mains" || "$ptype" == "USB" || "$ptype" == "USB_PD" ]]; then
+      found_supply=1
+      if [[ "$(cat "$ps/online" 2>/dev/null || echo 0)" == "1" ]]; then
+        return 0
+      fi
+    fi
+  done
+  # Desktop with no battery -> always treat as AC power
+  if [[ "$found_supply" -eq 0 ]] && ! ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+read_rules() {
+  ensure_defaults
+  grep -Ev '^[[:space:]]*(#|$)' "$APPS_FILE" 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true
+}
+
+add_rule() {
+  local app="${1:?App class or process name required}"
+  ensure_defaults
+  if ! grep -iqFx "$app" "$APPS_FILE" 2>/dev/null; then
+    echo "$app" >> "$APPS_FILE"
+    obuntu_notify "Keep-Awake Added" "'${app}' will keep this PC awake on AC (screen still locks for CE+)"
+    echo "Added '${app}' to ${APPS_FILE}"
+  else
+    echo "'${app}' is already in ${APPS_FILE}"
+  fi
+  sync_inhibit
+}
+
+remove_rule() {
+  local app="${1:?App name required}"
+  ensure_defaults
+  grep -ivFx "$app" "$APPS_FILE" > "${APPS_FILE}.tmp" || true
+  mv "${APPS_FILE}.tmp" "$APPS_FILE"
+  obuntu_notify "Keep-Awake Removed" "Removed '${app}' from Keep-Awake list"
+  echo "Removed '${app}'"
+  sync_inhibit
+}
+
+detect_matched_app() {
+  ensure_defaults
+  if [[ -f "$FORCE_FILE" ]]; then
+    echo "manual"
+    return 0
+  fi
+
+  local clients_json=""
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    clients_json="$(hyprctl clients -j 2>/dev/null || true)"
+    # Auto-learn any window dropped into the special:awake Drop Zone!
+    if [[ -n "$clients_json" ]]; then
+      local zone_classes
+      zone_classes="$(printf '%s' "$clients_json" | jq -r '.[] | select(.workspace.name == "special:awake") | .class // empty' 2>/dev/null || true)"
+      while IFS= read -r zc; do
+        [[ -n "$zc" ]] || continue
+        if ! grep -iqFx "$zc" "$APPS_FILE" 2>/dev/null; then
+          echo "$zc" >> "$APPS_FILE"
+          obuntu_notify "Keep-Awake Drop Zone" "Learned '${zc}' — will stay awake on AC whenever open"
+        fi
+        echo "$zc"
+        return 0
+      done <<< "$zone_classes"
+    fi
+  fi
+
+  local rule
+  while IFS= read -r rule; do
+    [[ -n "$rule" ]] || continue
+    # Match open Hyprland GUI window (class or title)
+    if [[ -n "$clients_json" ]]; then
+      if printf '%s' "$clients_json" | jq -e --arg r "$rule" 'any(.[]; ((.class // "") | ascii_downcase | contains($r | ascii_downcase)) or ((.title // "") | ascii_downcase | contains($r | ascii_downcase)))' >/dev/null 2>&1; then
+        echo "$rule"
+        return 0
+      fi
+    fi
+    # Match running process (works for Electron apps, headless servers, CLI agents, etc.)
+    if pgrep -fi -- "$rule" >/dev/null 2>&1; then
+      # Avoid matching our own obuntu-awake invocation
+      if pgrep -f -- "$rule" 2>/dev/null | grep -vq "^$$\$"; then
+        echo "$rule"
+        return 0
+      fi
+    fi
+  done < <(read_rules)
+
+  return 1
+}
+
+release_inhibit() {
+  if [[ -f "$PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE"
+  fi
+  rm -f "$ACTIVE_FILE"
+}
+
+hold_inhibit() {
+  local reason="$1"
+  printf '%s\n' "$reason" > "$ACTIVE_FILE"
+  if [[ -f "$PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  if command -v systemd-inhibit >/dev/null 2>&1; then
+    nohup systemd-inhibit \
+      --what=sleep:handle-lid-switch \
+      --who="Obuntu Keep-Awake" \
+      --why="App '${reason}' active (screen lock still enforced for CE+)" \
+      --mode=block \
+      sleep infinity >/dev/null 2>&1 &
+    echo $! > "$PID_FILE"
+  fi
+}
+
+sync_inhibit() {
+  ensure_defaults
+  local mode
+  mode="$(cat "$MODE_FILE" 2>/dev/null || echo ac)"
+  if [[ "$mode" == "ac" ]] && ! is_on_ac; then
+    release_inhibit
+    return 0
+  fi
+
+  local matched=""
+  if matched="$(detect_matched_app)"; then
+    hold_inhibit "$matched"
+  else
+    release_inhibit
+  fi
+}
+
+pick_window() {
+  ensure_defaults
+  if ! command -v hyprctl >/dev/null 2>&1 || [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+    echo "Run inside Hyprland, or use: obuntu-awake add <app-name>"
+    exit 1
+  fi
+  local rows
+  rows="$(hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.class != "") | "\(.class)  —  \(.title[0:50])"' | sort -u)"
+  if [[ -z "$rows" ]]; then
+    obuntu_notify "Keep-Awake Picker" "No open app windows found."
+    return 0
+  fi
+  local sel
+  sel="$(printf '%s\n' "$rows" | fuzzel --dmenu --prompt="Keep Awake on AC ❯ " --width=56 --lines=12 || true)"
+  [[ -n "$sel" ]] || return 0
+  local cls="${sel%%  —  *}"
+  add_rule "$cls"
+}
+
+send_to_zone() {
+  ensure_defaults
+  if ! command -v hyprctl >/dev/null 2>&1; then
+    exit 0
+  fi
+  local cls
+  cls="$(hyprctl activewindow -j 2>/dev/null | jq -r '.class // empty')"
+  if [[ -n "$cls" ]]; then
+    hyprctl dispatch movetoworkspace special:awake >/dev/null 2>&1 || true
+    add_rule "$cls"
+  else
+    hyprctl dispatch togglespecialworkspace awake >/dev/null 2>&1 || true
+  fi
+}
+
+show_menu() {
+  ensure_defaults
+  sync_inhibit
+  local state="Idle"
+  [[ -f "$ACTIVE_FILE" ]] && state="ACTIVE ($(cat "$ACTIVE_FILE"))"
+  local mode
+  mode="$(cat "$MODE_FILE" 2>/dev/null || echo ac)"
+  local items=(
+    "󰅶  Pick Open App Window (Save to Keep-Awake)"
+    "󰖯  Toggle Keep-Awake Drop Zone (special:awake)"
+    "⚡  Toggle Manual Stay-Awake ($(test -f "$FORCE_FILE" && echo ON || echo OFF))"
+    "󰁹  Power Mode: ${mode^^} (switch AC-only / Always)"
+    "󰆴  Remove an App from Keep-Awake List"
+    "󰋼  Show Status & Rules (${state})"
+  )
+  local sel
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v fuzzel >/dev/null 2>&1; then
+    sel="$(printf '%s\n' "${items[@]}" | fuzzel --dmenu --prompt="Keep-Awake [${state}] ❯ " --width=56 --lines=7 || true)"
+  else
+    obuntu-awake list
+    return 0
+  fi
+  case "$sel" in
+    *"Pick Open App"*)   pick_window ;;
+    *"Drop Zone"*)       hyprctl dispatch togglespecialworkspace awake >/dev/null 2>&1 || true ;;
+    *"Manual Stay"*)     obuntu-awake force toggle ;;
+    *"Power Mode"*)
+      if [[ "$mode" == "ac" ]]; then obuntu-awake mode always; else obuntu-awake mode ac; fi
+      ;;
+    *"Remove an App"*)
+      local r
+      r="$(read_rules | fuzzel --dmenu --prompt="Remove Keep-Awake App ❯ " --width=44 --lines=10 || true)"
+      [[ -n "$r" ]] && remove_rule "$r"
+      ;;
+    *"Show Status"*)
+      obuntu_term_run "Obuntu Keep-Awake Status" bash -lc "obuntu-awake list; echo; read -rp 'Press Enter...'"
+      ;;
+  esac
+}
+
+case "${1:-menu}" in
+  sync)    sync_inhibit ;;
+  pick)    pick_window ;;
+  zone)    send_to_zone ;;
+  add)     add_rule "${2:-}" ;;
+  remove)  remove_rule "${2:-}" ;;
+  force)
+    case "${2:-toggle}" in
+      on)  touch "$FORCE_FILE" ;;
+      off) rm -f "$FORCE_FILE" ;;
+      toggle)
+        if [[ -f "$FORCE_FILE" ]]; then rm -f "$FORCE_FILE"; else touch "$FORCE_FILE"; fi
+        ;;
+    esac
+    sync_inhibit
+    if [[ -f "$FORCE_FILE" ]]; then
+      obuntu_notify "Keep-Awake" "Manual Stay-Awake ON (screen still locks for CE+)"
+    else
+      obuntu_notify "Keep-Awake" "Manual Stay-Awake OFF (automatic app rules active)"
+    fi
+    ;;
+  mode)
+    ensure_defaults
+    m="${2:-ac}"
+    [[ "$m" == "ac" || "$m" == "always" ]] || { echo "Mode must be 'ac' or 'always'" >&2; exit 1; }
+    echo "$m" > "$MODE_FILE"
+    sync_inhibit
+    obuntu_notify "Keep-Awake Mode" "Set to: ${m} (AC-only recommended for laptops)"
+    ;;
+  status)
+    sync_inhibit
+    if [[ "${2:-}" == "--short" ]]; then
+      if [[ -f "$ACTIVE_FILE" ]]; then
+        cat "$ACTIVE_FILE"
+      fi
+    else
+      echo "State: $(test -f "$ACTIVE_FILE" && echo "ACTIVE ($(cat "$ACTIVE_FILE"))" || echo "idle")"
+      echo "Mode:  $(cat "$MODE_FILE" 2>/dev/null || echo ac) | AC power: $(is_on_ac && echo yes || echo no)"
+    fi
+    ;;
+  list)
+    ensure_defaults
+    sync_inhibit
+    echo "=== Obuntu Keep-Awake Apps (Locked-Screen Stay-Awake) ==="
+    echo "Status:     $(test -f "$ACTIVE_FILE" && echo "ACTIVE ($(cat "$ACTIVE_FILE"))" || echo "idle")"
+    echo "Power Mode: $(cat "$MODE_FILE" 2>/dev/null || echo ac) | AC Connected: $(is_on_ac && echo yes || echo no)"
+    echo "Config:     ${APPS_FILE}"
+    echo
+    echo "Configured Apps:"
+    read_rules | sed 's/^/  - /'
+    ;;
+  menu)
+    show_menu
+    ;;
+  *)
+    echo "Usage: obuntu-awake {menu|pick|zone|add <app>|remove <app>|list|force [on|off|toggle]|mode <ac|always>|sync|status}"
+    ;;
+esac

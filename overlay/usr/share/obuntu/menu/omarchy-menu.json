@@ -38,6 +38,7 @@
         {"id": "ai_vis",      "icon": "󰄀", "label": "Screen Vision AI",        "action": "obuntu-ai vision"},
         {"id": "ai_hub",      "icon": "󰒓", "label": "AI Hub, Models & Benchmarks", "submenu": "trigger.ai"},
         {"id": "quick",       "icon": "⚡", "label": "Quick Actions",          "action": "obuntu-quick-actions"},
+        {"id": "awake",       "icon": "󰅶", "label": "Keep-Awake Apps (AC / Lid)", "action": "obuntu-awake menu"},
         {"id": "ai_diag",     "icon": "󰒃", "label": "AI & CE+ Diagnostics",   "action": "obuntu-diag --interactive"},
         {"id": "dictate",     "icon": "󰍬", "label": "AI Voice Dictation",     "action": "obuntu-dictate toggle"},
         {"id": "tailscale",   "icon": "󰖂", "label": "Tailscale & Taildrop",   "action": "obuntu-tailscale menu"},
@@ -145,6 +146,7 @@
         {"id": "def_dict",    "icon": "󰍬", "label": "AI Dictation (Whisper / Voxtype)",      "action": "obuntu-dictate setup"},
         {"id": "def_ai",      "icon": "✦", "label": "AI Policy & Local LLM",                 "action": "obuntu-setup ai-policy"},
         {"id": "def_power",   "icon": "󰁹", "label": "Power Profile",                         "action": "obuntu-setup power"},
+        {"id": "def_awake",   "icon": "󰅶", "label": "Keep-Awake Apps (AC / Lid)",            "action": "obuntu-awake menu"},
         {"id": "def_audio",   "icon": "󰕾", "label": "Audio Output & Input",                  "action": "obuntu-setup audio"},
         {"id": "def_bt",      "icon": "󰂯", "label": "Bluetooth",                             "action": "obuntu-setup bluetooth"},
         {"id": "def_disp",    "icon": "󰍹", "label": "Displays",                              "action": "obuntu-setup display"}
