@@ -26,7 +26,9 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-RestrictAddressFamilies=AF_UNIX
+# AF_INET/AF_INET6 are needed only when the user opts into push webhooks in ~/.config/obuntu/doctor-hooks.json
+# (absent by default -> zero network traffic out of the box).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 RuntimeDirectory=obuntu
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes

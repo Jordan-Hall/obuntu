@@ -906,6 +906,12 @@ class HookTests(Base):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(self.run_cli("hook", "list", "--json")[1])["webhooks"], [])
 
+    def test_service_unit_allows_inet_for_opt_in_webhooks(self):
+        unit = pathlib.Path(__file__).resolve().parents[5] / "etc/systemd/user/obuntu-doctor.service"
+        if unit.is_file():
+            txt = unit.read_text(encoding="utf-8")
+            self.assertIn("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", txt)
+
 
 
 if __name__ == "__main__":
