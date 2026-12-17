@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise &amp; Fleet Management | Obuntu</title>
+<meta name="description" content="Optional, 100% open-source organisation management for Obuntu: Active Directory, Samba AD and FreeIPA sign-in, minisign-signed policy, self-hosted Enterprise Center and Cloudflare-native Obuntu Cloud with zero employee surveillance and no Ubuntu Pro lock-in.">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="theme-color" content="#07090d">
+<meta name="author" content="Obuntu Contributors">
+<meta name="application-name" content="Obuntu">
+<link rel="canonical" href="https://obuntu.dev/enterprise/">
+<link rel="manifest" href="../site.webmanifest">
+<link rel="icon" type="image/svg+xml" href="../obuntu-logo.svg">
+<link rel="apple-touch-icon" href="../obuntu-logo-512.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obuntu">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://obuntu.dev/enterprise/">
+<meta property="og:title" content="Obuntu Enterprise &amp; Fleet Management">
+<meta property="og:description" content="Standalone by default, enterprise-ready when you opt in: AD / Samba AD / FreeIPA join, signed TOML policy, self-hosted Enterprise Center and open-source Obuntu Cloud with zero PII telemetry.">
+<meta property="og:image" content="https://obuntu.dev/img/og-card.png">
+<meta property="og:image:secure_url" content="https://obuntu.dev/img/og-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Obuntu: Built for you. Ready for work.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Obuntu Enterprise &amp; Fleet Management">
+<meta name="twitter:description" content="Optional open-source directory join, minisign-signed policy, self-hosted Enterprise Center and Obuntu Cloud on genuine Ubuntu 26.04 LTS.">
+<meta name="twitter:image" content="https://obuntu.dev/img/og-card.png">
+<meta name="twitter:image:alt" content="Obuntu: Built for you. Ready for work.">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<meta name="color-scheme" content="dark">
+<script src="../coi-serviceworker.js"></script>
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "Enterprise & Fleet Management | Obuntu",
+  "url": "https://obuntu.dev/enterprise/",
+  "description": "Optional open-source directory sign-in, minisign-signed TOML policy, self-hosted Enterprise Center and Obuntu Cloud for Ubuntu 26.04 LTS fleets.",
+  "isPartOf": { "@type": "WebSite", "name": "Obuntu", "url": "https://obuntu.dev/" },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://obuntu.dev/" },
+      { "@type": "ListItem", "position": 2, "name": "Enterprise", "item": "https://obuntu.dev/enterprise/" }
+    ]
+  }
+}
+</script>
+</head>
+<body>
+
+<div class="nav-wrap">
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="word" href="../"><span class="vh">Obuntu</span><span class="lockup" aria-hidden="true"><svg class="mark" viewBox="11 10 43 44" aria-hidden="true"><path d="M45 35A15 15 0 1 1 30 20" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect class="tile" x="38.5" y="11.5" width="14" height="14" rx="3.5"/></svg>buntu</span></a>
+      <div class="nav-right">
+        <ul>
+          <li><a href="../desktop/">Desktop</a></li>
+          <li><a href="../security/">Security</a></li>
+          <li><a href="./" aria-current="page">Enterprise</a></li>
+          <li class="opt-sm"><a href="../status/">Status</a></li>
+          <li><a href="../download/">Download</a></li>
+          <li class="opt"><a href="../share/">Share</a></li>
+          <li class="opt"><a href="https://github.com/obuntu-os/obuntu">GitHub</a></li>
+          <li><a class="nav-cta" href="../try/?boot=1">Try live</a></li>
+        </ul>
+      </div>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="page-head">
+    <p class="eyebrow">Obuntu Enterprise &amp; Fleet Management</p>
+    <h1>Standalone by default. Managed when you opt in.</h1>
+    <p class="lede">Obuntu never phones home and never needs an account, Ubuntu Pro, ADSys or Landscape. When a team wants central sign-in, cryptographically signed policy, audit evidence or remote screen lock, everything is open source and runs on your own infrastructure or your own Cloudflare account.</p>
+    <div class="page-actions">
+      <a class="btn" href="#modes">Choose how to run it</a>
+      <a class="btn btn-ghost" href="https://github.com/obuntu-os/obuntu-cloud">View obuntu-cloud on GitHub</a>
+      <a class="btn btn-ghost" href="../status/">See feature status</a>
+    </div>
+  </header>
+
+  <div class="proof-strip" aria-label="Enterprise guarantees">
+    <div class="proof-item">
+      <span class="proof-val">100% <em>Optional</em></span>
+      <span class="proof-lbl">Unenrolled PCs stay standalone with zero background cloud traffic.</span>
+    </div>
+    <div class="proof-item">
+      <span class="proof-val">Zero <em>PII</em></span>
+      <span class="proof-lbl">Check-ins send hardening booleans and versions only — never files, URLs or prompts.</span>
+    </div>
+    <div class="proof-item">
+      <span class="proof-val">3 <em>Modes</em></span>
+      <span class="proof-lbl">Static signed TOML, self-hosted Node + SQLite + Directory, or Cloudflare Workers.</span>
+    </div>
+    <div class="proof-item">
+      <span class="proof-val">Ubuntu <em>26.04</em></span>
+      <span class="proof-lbl">Untouched <code>/etc/os-release</code> so Qualys, Defender and USN scanners match cleanly.</span>
+    </div>
+  </div>
+
+  <section class="sec" id="modes">
+    <div class="sec-head">
+      <div class="sec-head-copy">
+        <p class="eyebrow">Three Ways To Deploy</p>
+        <h2>Same signed policy. Your choice of control plane.</h2>
+        <p class="intro">Every Obuntu workstation verifies the same minisign-signed TOML policy locally before touching a single system file. Pick the simplest deployment that fits your team.</p>
+      </div>
+    </div>
+
+    <div data-tabs="enterprise-modes">
+      <div class="tabs" role="tablist" aria-label="Enterprise deployment modes">
+        <button class="tab" type="button" role="tab" data-tab="gitops" aria-selected="true"><span class="n">01</span> Signed Policy Only (GitOps)</button>
+        <button class="tab" type="button" role="tab" data-tab="selfhost" aria-selected="false"><span class="n">02</span> Self-Hosted Directory &amp; Console</button>
+        <button class="tab" type="button" role="tab" data-tab="cloud" aria-selected="false"><span class="n">03</span> Obuntu Cloud (Workers + D1)</button>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="gitops">
+        <div class="bento bento-3">
+          <article class="cell">
+            <span class="cell-k">NO SERVER NEEDED <span class="fs-badge fs-experimental" data-feature="enterprise-policy-local" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>Minisign-signed TOML</h3>
+            <p>Sign a plain <code>policy.toml</code> offline with <code>obuntu-policy-sign</code>. Workstations pin your public key in root-owned storage, reject rollbacks via monotonic serial numbers, and enforce expiry dates.</p>
+          </article>
+          <article class="cell">
+            <span class="cell-k">STATIC HTTPS FETCH <span class="fs-badge fs-experimental" data-feature="enterprise-policy-server" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>Host anywhere over TLS</h3>
+            <p>Serve <code>policy.toml</code> and <code>policy.toml.minisig</code> from an internal web server, S3/R2 bucket or Git release. Enrolled machines poll hourly and keep enforcing the last verified policy offline.</p>
+          </article>
+          <article class="cell hi">
+            <span class="cell-k">RECEIPTS &amp; ROLLBACK <span class="fs-badge fs-experimental" data-feature="enterprise-policy-local" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>Dry-run diff before apply</h3>
+            <p><code>obuntu-policy plan</code> shows every file and rule that will change. Locked desktop controls display <em>"Managed by &lt;Organisation&gt;"</em> in the UI, and leaving restores pre-policy receipts cleanly.</p>
+          </article>
+        </div>
+        <div class="term" style="margin-top:14px"><pre id="mode-gitops-cmds">obuntu-policy-sign keygen --out org-policy.key          # generate offline minisign signing keypair
+obuntu-policy-sign sign policy.toml --key org-policy.key # sign serial-checked policy.toml
+sudo obuntu-policy trust --pubkey RWQ...                 # pin your organisation public key on workstations
+sudo obuntu-policy apply --url https://policy.example.com/policy.toml --dry-run</pre><button class="copy" type="button" data-copy="mode-gitops-cmds">Copy</button></div>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="selfhost" hidden>
+        <div class="bento bento-3">
+          <article class="cell">
+            <span class="cell-k">DIRECTORY SIGN-IN <span class="fs-badge fs-experimental" data-feature="enterprise-join-ad" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>AD, Samba AD, FreeIPA &amp; LDAPS</h3>
+            <p>Graphical 4-step wizard (<code>obuntu-enterprise</code>) with read-only DNS SRV, port, NTP clock-skew and TLS CA pre-flight checks, atomic backups, and automatic rollback if any join step fails. Cleartext LDAP is refused.</p>
+          </article>
+          <article class="cell">
+            <span class="cell-k">SELF-HOSTED CONSOLE <span class="fs-badge fs-experimental" data-feature="cloud-service" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3><code>obuntu-console</code> on Node + SQLite</h3>
+            <p>Runs the exact same Enterprise Center web console and API on your own Ubuntu server using built-in Node 22.18+ SQLite WAL, hardened systemd sandboxing, loopback binding, and directory-group or OIDC login.</p>
+          </article>
+          <article class="cell hi">
+            <span class="cell-k">HYBRID &amp; TUNNEL <span class="fs-badge fs-experimental" data-feature="directory-tunnel" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>Office LAN or remote laptops</h3>
+            <p>Pair with <strong>Obuntu Directory</strong> (guided Samba AD DC on a spare machine) and optionally expose enrolment over Tailscale or a sandboxed Cloudflare Tunnel (<code>obuntu-tunnel</code>) with zero open inbound firewall ports.</p>
+          </article>
+        </div>
+        <div class="term" style="margin-top:14px"><pre id="mode-selfhost-cmds">sudo apt install obuntu-console                          # optional self-hosted Enterprise Center package
+sudo obuntu-console-setup --org "Example Ltd" \
+  --public-url https://console.example.com \
+  --directory-realm CORP.EXAMPLE.COM                     # sets up SQLite WAL, master key &amp; obuntu-console.service
+obuntu-enterprise preflight ad --domain corp.example.com --admin Administrator</pre><button class="copy" type="button" data-copy="mode-selfhost-cmds">Copy</button></div>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="cloud" hidden>
+        <div class="bento bento-3">
+          <article class="cell">
+            <span class="cell-k">YOUR OWN CLOUDFLARE <span class="fs-badge fs-experimental" data-feature="cloud-service" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>Open-source Workers + isolated D1</h3>
+            <p><a href="https://github.com/obuntu-os/obuntu-cloud"><code>obuntu-os/obuntu-cloud</code></a> runs in your own Cloudflare account — there is no vendor-hosted SaaS middleman. Supports per-tenant isolated D1 databases and <code>global</code>, <code>eu</code>, <code>uk</code>, <code>us</code> and <code>fedramp</code> jurisdiction tags.</p>
+          </article>
+          <article class="cell">
+            <span class="cell-k">REPLAY &amp; RATE GUARD <span class="fs-badge fs-experimental" data-feature="cloud-join" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>Durable Object + single-RTT check-in</h3>
+            <p><code>TenantGuard</code> Durable Objects enforce device-signature nonce replay protection and rate limits at the edge. Workstations check in and fetch ETag-cached signed policy in a single round trip.</p>
+          </article>
+          <article class="cell hi">
+            <span class="cell-k">WORM ARCHIVES &amp; SIEM <span class="fs-badge fs-experimental" data-feature="cloud-admin-roles" title="Shipped but not yet tested end to end">Experimental</span></span>
+            <h3>R2 evidence &amp; signed webhooks</h3>
+            <p>Stores minisign-signed + SHA-256 Cyber Essentials Plus posture snapshots in R2 (or local disk) with WORM retention locks, and streams audit events via Cloudflare Queues and HMAC-SHA256 SIEM webhooks.</p>
+          </article>
+        </div>
+        <div class="term" style="margin-top:14px"><pre id="mode-cloud-cmds">git clone https://github.com/obuntu-os/obuntu-cloud.git
+cd obuntu-cloud &amp;&amp; npm ci &amp;&amp; npm test                    # runs typecheck + 53 offline Node/SQLite tests
+obuntu-enterprise join --cloud https://console.example.com --code JOIN-XXXX-YYYY</pre><button class="copy" type="button" data-copy="mode-cloud-cmds">Copy</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="console">
+    <div class="sec-head">
+      <div class="sec-head-copy">
+        <p class="eyebrow">Enterprise Center · v0.2.0</p>
+        <h2>Eleven sections. Desktop and web parity.</h2>
+        <p class="intro">The web console in <code>obuntu-cloud</code> / <code>obuntu-console</code> mirrors Obuntu's desktop Enterprise Center with plain HTML/CSS/JS, a strict <code>default-src 'none'</code> CSP, zero external CDNs, and server-enforced roles on every route.</p>
+      </div>
+    </div>
+
+    <div class="bento bento-3">
+      <article class="cell hi">
+        <span class="cell-k">ENROLMENT · TPM 2.0 · SCIM 2.0 <span class="fs-badge fs-experimental" data-feature="cloud-join" title="Shipped but not yet tested end to end">Experimental</span></span>
+        <h3>Hardware-attested join &amp; identity sync</h3>
+        <p>Issue expiring single- or multi-use join codes (with optional <code>require_tpm</code> NIST P-256 / Ed25519 TPM 2.0 attestation) and downgrade-safe device key rotation. Provision admins and policy groups from Okta, Entra ID, Keycloak or Google Workspace over <strong>SCIM 2.0</strong> with instant session revocation when a user is deprovisioned.</p>
+      </article>
+
+      <article class="cell">
+        <span class="cell-k">SIGNED POLICY &amp; PERMISSIONS <span class="fs-badge fs-experimental" data-feature="enterprise-permissions" title="Shipped but not yet tested end to end">Experimental</span></span>
+        <h3>One policy schema, dry-run diffs</h3>
+        <p>Configure <code>[updates]</code>, <code>[security]</code> (LUKS2, <span class="fs-badge fs-experimental" data-feature="enterprise-usbguard" title="Shipped but not yet tested end to end">Experimental</span> USBGuard, UFW, idle lock), <code>[ai]</code> (keep AI strictly offline or allow named providers), <code>[apps]</code>, <code>[flatpak]</code>, <code>[snap]</code>, <code>[network]</code> (<span class="fs-badge fs-experimental" data-feature="enterprise-8021x" title="Shipped but not yet tested end to end">Experimental</span> 802.1X PEAP/TTLS Wi-Fi) and per-group <code>[permissions]</code> (<code>Administrator</code>, <code>Helpdesk</code>, <code>User</code> enforced via <code>visudo</code>-checked sudoers and polkit).</p>
+      </article>
+
+      <article class="cell">
+        <span class="cell-k">UPDATE RINGS <span class="fs-badge fs-experimental" data-feature="cloud-service" title="Shipped but not yet tested end to end">Experimental</span></span>
+        <h3>Health-gated staged rollouts</h3>
+        <p>Assign devices to <code>canary</code>, <code>pilot</code> or <code>broad</code> rings. Automatic promotion checks fleet check-in health thresholds before advancing a release, holds automatically on regressions, and gives operators one-click <code>pause</code>, <code>resume</code> and <code>promote_now</code> overrides.</p>
+      </article>
+
+      <article class="cell">
+        <span class="cell-k">AUDIT EVIDENCE &amp; SCANNERS <span class="fs-badge fs-experimental" data-feature="compliance-checks" title="Shipped but not yet tested end to end">Experimental</span></span>
+        <h3>Cyber Essentials Plus &amp; Qualys ready</h3>
+        <p>Exports minisign-signed + SHA-256 posture archives with WORM retention locks, plus device CSV inventory and <span class="fs-badge fs-experimental" data-feature="enterprise-compliance-report" title="Shipped but not yet tested end to end">Experimental</span> local compliance reports. Because Obuntu leaves Canonical's Ubuntu 26.04 packages and <code>/etc/os-release</code> untouched <span class="fs-badge fs-tested" data-feature="signed-apt-packages" title="Tested 2026-12-16 on Obuntu test VM">Tested</span>, Qualys Cloud Agent and USN scanners recognise it out of the box. <em>Reports evidence; does not certify compliance.</em></p>
+      </article>
+
+      <article class="cell">
+        <span class="cell-k">RBAC &amp; REMOTE ACTIONS <span class="fs-badge fs-experimental" data-feature="cloud-admin-roles" title="Shipped but not yet tested end to end">Experimental</span></span>
+        <h3><code>owner</code> · <code>admin</code> · <code>helpdesk</code> · <code>auditor</code></h3>
+        <p>Helpdesk can issue join codes and send a remote screen lock; auditors get read-only access to posture, archives and the audit log; owners manage administrators and SCIM tokens. Remote wipe requires typed confirmation, records a full lifecycle, can be cancelled before execution, and honours local confirmation rules.</p>
+      </article>
+
+      <article class="cell">
+        <span class="cell-k">SIEM &amp; ZERO EXTERNAL CDNS <span class="fs-badge fs-experimental" data-feature="cloud-service" title="Shipped but not yet tested end to end">Experimental</span></span>
+        <h3>Signed webhooks &amp; strict security</h3>
+        <p>Webhook secrets are wrapped with AES-GCM at rest, outbound deliveries are signed with <code>X-Obuntu-Signature-256</code> and block SSRF targets, browser sessions hash cookie IDs with SHA-256 + CSRF tokens, and every static font and script is served locally with Brotli/ETag caching.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="privacy-boundary">
+    <div class="sec-head">
+      <div class="sec-head-copy">
+        <p class="eyebrow">Privacy Boundary</p>
+        <h2>Fleet management without employee spyware.</h2>
+        <p class="intro">People do their best work on a machine they trust. Even when enrolled in an organisation, Obuntu enforces a hard line between security posture and personal activity.</p>
+      </div>
+    </div>
+
+    <div class="bento bento-2">
+      <article class="cell">
+        <span class="cell-k">WHAT CHECK-INS REPORT</span>
+        <h3>Posture booleans &amp; release versions</h3>
+        <ul class="specs">
+          <li><strong>OS &amp; ring</strong><span>Ubuntu 26.04 / Obuntu package version, architecture, assigned update ring and active policy serial.</span></li>
+          <li><strong>Hardening flags</strong><span>Boolean pass/fail for LUKS2 disk encryption, Secure Boot, UFW firewall, AppArmor, automatic updates and idle screen lock.</span></li>
+          <li><strong>Vulnerability counts</strong><span>Aggregate fixable CVE counts and pending remote action receipts (lock / wipe status).</span></li>
+        </ul>
+      </article>
+
+      <article class="cell hi">
+        <span class="cell-k">NEVER COLLECTED OR TRANSMITTED</span>
+        <h3>Zero personal or workspace surveillance</h3>
+        <ul class="specs">
+          <li><strong>No user content</strong><span>Never reads or uploads home-folder files, documents, source code, clipboard history or screenshots.</span></li>
+          <li><strong>No activity tracking</strong><span>Never logs visited URLs, running window titles, keystrokes, webcam/mic state or Wi-Fi location history.</span></li>
+          <li><strong>No AI prompt harvesting</strong><span>Local models and Whisper stay on-device; policy can disable cloud AI completely without inspecting prompts.</span></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="commands">
+    <div class="sec-head">
+      <div class="sec-head-copy">
+        <p class="eyebrow">Inspect &amp; Verify</p>
+        <h2>Plain commands and open repositories.</h2>
+        <p class="intro">Every client enforcer on the workstation and every route on the server is open-source code you can read, self-test offline and audit before rolling out.</p>
+      </div>
+    </div>
+
+    <div class="sheet">
+      <div class="row">
+        <h3>Directory pre-flight &amp; join <span class="fs-badge fs-experimental" data-feature="enterprise-join-ad" title="Shipped but not yet tested end to end">Experimental</span></h3>
+        <p>Checks DNS SRV records, DC ports, NTP clock offset, hostname length, TLS CA certificates (for <span class="fs-badge fs-experimental" data-feature="enterprise-join-ldap" title="Shipped but not yet tested end to end">Experimental</span> LDAPS) or <span class="fs-badge fs-experimental" data-feature="enterprise-join-freeipa" title="Shipped but not yet tested end to end">Experimental</span> FreeIPA enrolment before printing the exact plan.</p>
+        <div class="check"><code>obuntu-enterprise preflight ad --domain corp.example.com --admin Administrator</code><span class="btns"><button class="copy" type="button">Copy</button></span></div>
+      </div>
+      <div class="row">
+        <h3>Offline policy &amp; permissions self-test <span class="fs-badge fs-experimental" data-feature="enterprise-policy-local" title="Shipped but not yet tested end to end">Experimental</span></h3>
+        <p>Verifies minisign signatures, serial and expiry checks, dry-run diffs, and <code>visudo</code>/polkit group permission generation locally without touching live system files.</p>
+        <div class="check"><code>obuntu-policy self-test &amp;&amp; obuntu-enterprise permissions show</code><span class="btns"><button class="copy" type="button">Copy</button></span></div>
+      </div>
+      <div class="row">
+        <h3>Install self-hosted Enterprise Center <span class="fs-badge fs-experimental" data-feature="cloud-service" title="Shipped but not yet tested end to end">Experimental</span></h3>
+        <p>Optional signed package in the Obuntu APT repository (and published on <a href="https://github.com/obuntu-os/obuntu-cloud/releases"><code>obuntu-os/obuntu-cloud</code> releases</a>). Never pre-installed on desktop ISOs.</p>
+        <div class="check"><code>sudo apt install obuntu-console &amp;&amp; obuntu-console-setup --help</code><span class="btns"><button class="copy" type="button">Copy</button></span></div>
+      </div>
+      <div class="row">
+        <h3>Local compliance &amp; scanner readiness check <span class="fs-badge fs-experimental" data-feature="enterprise-compliance-report" title="Shipped but not yet tested end to end">Experimental</span></h3>
+        <p>Outputs machine-readable JSON combining OS hardening checks, active policy state and directory status for internal audits.</p>
+        <div class="check"><code>obuntu-enterprise compliance --json</code><span class="btns"><button class="copy" type="button">Copy</button></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="honest-limits">
+    <div class="sec-head">
+      <div class="sec-head-copy">
+        <p class="eyebrow">Current Scope &amp; Roadmap</p>
+        <h2>What is experimental and what is not built yet.</h2>
+      </div>
+    </div>
+    <div class="fs-callout">
+      <h3>Honest status before you roll out to a fleet</h3>
+      <p>The client tools (<code>obuntu-enterprise</code>, <code>obuntu-policy</code>, <code>obuntu-directory</code>) and <a href="https://github.com/obuntu-os/obuntu-cloud"><code>obuntu-os/obuntu-cloud</code></a> v0.2.0 pass offline unit, crypto, RBAC, SCIM and loopback Node/SQLite integration suites, and are labelled <strong>Experimental</strong> until full end-to-end trials against live Windows Server AD, FreeIPA and production Cloudflare deployments are recorded on the <a href="../status/">feature status page</a>. Test on one spare machine before rolling out widely.</p>
+      <p>Two Windows-centric items are explicitly <strong>not built yet</strong>: managing Obuntu from the Windows Group Policy MMC console via ADMX templates <span class="fs-badge fs-not-available" data-feature="enterprise-gpo-admx" title="Not built yet.">Not available yet</span> (use signed <code>policy.toml</code> or Enterprise Center instead) and directory-backed local admin password rotation (LAPS) <span class="fs-badge fs-not-available" data-feature="enterprise-laps" title="Not built yet.">Not available yet</span>. Deep-dive manuals live in <a href="https://github.com/obuntu-os/obuntu/blob/master/docs/ENTERPRISE.md"><code>docs/ENTERPRISE.md</code></a>, <a href="https://github.com/obuntu-os/obuntu/blob/master/docs/OBUNTU-DIRECTORY.md"><code>docs/OBUNTU-DIRECTORY.md</code></a> and <a href="https://github.com/obuntu-os/obuntu-cloud/blob/master/docs/OBUNTU-CLOUD.md"><code>docs/OBUNTU-CLOUD.md</code></a>.</p>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="share-strip">
+      <div class="share-strip-copy"><strong>Evaluating Obuntu for your engineering or security team?</strong> Share or copy the direct link to this page.</div>
+      <div class="share-btns">
+        <a class="sbtn hi" href="../share/">Make your card</a>
+        <button class="sbtn" type="button" data-share-page>Share</button>
+        <button class="sbtn" type="button" data-copy-page>Copy link</button>
+      </div>
+    </div>
+    <p class="big"><span class="vh">Obuntu</span><span class="lockup" aria-hidden="true"><svg class="mark" viewBox="11 10 43 44" aria-hidden="true"><path d="M45 35A15 15 0 1 1 30 20" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect class="tile" x="38.5" y="11.5" width="14" height="14" rx="3.5"/></svg>buntu</span></p>
+    <div class="cols">
+      <div class="links">
+        <a href="../">Home</a>
+        <a href="../desktop/">Desktop &amp; AI</a>
+        <a href="../security/">Security</a>
+        <a href="./">Enterprise</a>
+        <a href="../status/">Feature status</a>
+        <a href="../download/">Download</a>
+        <a href="../share/">Share</a>
+        <a href="../try/?boot=1">Try live</a>
+        <a href="https://github.com/obuntu-os/obuntu">GitHub</a>
+      </div>
+      <div>Obuntu is an independent, unofficial project. It is not affiliated with, sponsored by, or endorsed by Canonical Ltd, Ubuntu, Hyprland, Cloudflare, Microsoft, Aqua Security (Trivy), or any other company or project mentioned on this site. All trademarks belong to their respective owners.</div>
+    </div>
+  </div>
+</footer>
+
+<script src="../theme.js"></script>
+</body>
+</html>
