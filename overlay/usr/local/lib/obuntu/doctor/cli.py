@@ -10,7 +10,7 @@ import sys
 import time
 from typing import Any
 
-from . import core, daemon, diagnose as dg, fixes, report
+from . import core, daemon, diagnose as dg, fixes, hooks, report
 from . import context as cx
 from .store import Store, load_config, save_config
 
@@ -25,6 +25,7 @@ USAGE = """obuntu-doctor: notices problems, explains them, and offers safe fixes
   report ID [--upstream|--pr|--bundle|--send ...]   draft a report (shown in full; nothing is sent without your OK)
   forget ID | --all                   delete from the history
   record --source notification|task ...   add a problem by hand (Obuntu's own tools do this)
+  hook list|add|remove|test [ID]      manage opt-in zero-PII push webhooks and local hooks
   open [ID]                           show the Problems panel
   status | pause | resume             the service
   daemon                              the watcher (a user service, started at login)"""
@@ -297,6 +298,80 @@ def cmd_status(store, a):
     return 0
 
 
+def cmd_hook(store, a):
+    action = a.action or "list"
+    cfg = hooks.load_hooks()
+    if action == "list":
+        whs = [{
+            "name": str(w.get("name") or ""),
+            "url": hooks.redact_url(str(w.get("url") or "")),
+            "enabled": bool(w.get("enabled", True)),
+            "min_repeat_delta": int(w.get("min_repeat_delta", hooks.DEFAULT_MIN_DELTA)),
+            "min_repeat_seconds": int(w.get("min_repeat_seconds", hooks.DEFAULT_MIN_SECONDS)),
+            "secret": "configured" if w.get("secret") else "none",
+        } for w in cfg["webhooks"]]
+        res = {"webhooks": whs, "commands": cfg["commands"]}
+        if a.json:
+            print(json.dumps(res))
+        else:
+            if not whs and not cfg["commands"]:
+                print("No hooks configured (offline by default).")
+            for w in whs:
+                state = "on" if w["enabled"] else "off"
+                print(f"{w['name'] or '(unnamed)':<20} {state:<4} {w['url']}  (delta>={w['min_repeat_delta']}, wait>={w['min_repeat_seconds']}s, secret={w['secret']})")
+            for c in cfg["commands"]:
+                print(f"command: {' '.join(c)}")
+        return 0
+    if action == "add":
+        name = (a.name or "").strip()
+        url = (a.url or "").strip()
+        if not name or not url:
+            print("usage: obuntu-doctor hook add --name NAME --url HTTPS_URL [--secret SECRET] [--min-delta 10] [--min-seconds 1800]", file=sys.stderr)
+            return 2
+        if not hooks.url_allowed(url):
+            print("Refused: webhook URL must use https:// (or loopback http://localhost).", file=sys.stderr)
+            return 2
+        entry = {
+            "name": name,
+            "url": url,
+            "enabled": not a.disabled,
+            "min_repeat_delta": int(a.min_delta if a.min_delta is not None else hooks.DEFAULT_MIN_DELTA),
+            "min_repeat_seconds": int(a.min_seconds if a.min_seconds is not None else hooks.DEFAULT_MIN_SECONDS),
+            "secret": a.secret or "",
+        }
+        cfg["webhooks"] = [w for w in cfg["webhooks"] if w.get("name") != name] + [entry]
+        hooks.save_hooks(cfg)
+        out({"ok": True, "name": name, "url": hooks.redact_url(url), "enabled": entry["enabled"]}, a.json,
+            f"Saved hook {name} -> {hooks.redact_url(url)}")
+        return 0
+    if action == "remove":
+        target = (a.arg or a.name or "").strip()
+        if not target:
+            print("usage: obuntu-doctor hook remove NAME", file=sys.stderr)
+            return 2
+        before = len(cfg["webhooks"])
+        cfg["webhooks"] = [w for w in cfg["webhooks"] if w.get("name") != target]
+        if len(cfg["webhooks"]) == before:
+            print(f"No hook named '{target}'.", file=sys.stderr)
+            return 1
+        hooks.save_hooks(cfg)
+        out({"ok": True, "removed": target}, a.json, f"Removed hook {target}.")
+        return 0
+    if action == "test":
+        prob = need(store, a.arg) if a.arg else None
+        results = hooks.test_hooks(prob, name=a.name)
+        if not results:
+            msg = "No enabled hooks to test."
+            out({"ok": False, "results": [], "error": msg}, a.json, msg)
+            return 1
+        all_ok = all(r.get("ok") for r in results)
+        lines = [f"{r.get('name') or r.get('command')}: {'ok' if r.get('ok') else 'FAILED'} ({r.get('status') or r.get('error') or 'dispatched'})" for r in results]
+        out({"ok": all_ok, "results": results}, a.json, "\n".join(lines))
+        return 0 if all_ok else 1
+    print(f"unknown hook action: {action}", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="obuntu-doctor", usage=USAGE, add_help=False)
     ap.add_argument("-h", "--help", action="store_true")
@@ -322,6 +397,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--code", type=int)
     sp("open", "id")
     sp("focus")
+    s = sp("hook", "action", "arg", flags=("--json", "--disabled"))
+    s.add_argument("--name"); s.add_argument("--url"); s.add_argument("--secret")
+    s.add_argument("--min-delta", type=int); s.add_argument("--min-seconds", type=int)
     sp("status", flags=("--json",))
     sp("pause"); sp("resume"); sp("daemon")
     a = ap.parse_args(argv)
@@ -338,4 +416,4 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "daemon":
         return daemon.serve(store)
     return {"list": cmd_list, "show": cmd_show, "diagnose": cmd_diagnose, "fix": cmd_fix, "undo": cmd_undo, "report": cmd_report,
-            "forget": cmd_forget, "record": cmd_record, "open": cmd_open, "focus": cmd_focus, "status": cmd_status}[a.cmd](store, a)
+            "forget": cmd_forget, "record": cmd_record, "open": cmd_open, "focus": cmd_focus, "hook": cmd_hook, "status": cmd_status}[a.cmd](store, a)

@@ -9,6 +9,7 @@ import time
 from typing import Any, Callable
 
 from . import classify as cl
+from . import hooks
 from .redact import cap, redact
 from .store import Store, fingerprint, load_config
 
@@ -172,4 +173,6 @@ def ingest(ev: dict[str, Any] | None, store: Store, notifier: Notifier | None = 
     p, is_new = store.record(ev)
     if is_new and notifier and load_config().get("notify", True) and not ev.get("quiet"):
         notifier.notify(p)
+    if not ev.get("quiet"):
+        hooks.dispatch(p, is_new, store)
     return p

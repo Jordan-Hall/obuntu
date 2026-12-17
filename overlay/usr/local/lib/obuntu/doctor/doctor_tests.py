@@ -739,5 +739,174 @@ class CliTests(Base):
         self.assertIn("--upstream", err)
 
 
+class HookTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.hooks_file = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "obuntu" / "doctor-hooks.json"
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch("doctor.cli.Store", return_value=self.store):
+            try:
+                code = cli.main(list(argv))
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue(), err.getvalue()
+
+    def write_hooks(self, cfg):
+        from doctor import hooks
+        hooks.save_hooks(cfg)
+
+    def _fake_opener(self, sent, status=200, exc=None):
+        class _Resp:
+            def __init__(self, code): self.status = code
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        def _open(req, timeout=5.0):
+            if exc:
+                raise exc
+            sent.append({
+                "url": req.full_url,
+                "headers": {k.lower(): v for k, v in req.header_items()},
+                "body": req.data,
+                "payload": json.loads(req.data.decode("utf-8")),
+            })
+            return _Resp(status)
+        return _open
+
+    def test_absent_hooks_config_sends_nothing(self):
+        from doctor import hooks
+        sent = []
+        ev = core.event_from_journal(coredump("obuntu-bar", exe="/usr/local/bin/obuntu-bar"), uid=1000, runner=fake_runner({}))
+        p, is_new = self.store.record(ev)
+        res = hooks.dispatch(p, is_new, self.store, async_mode=False, opener=self._fake_opener(sent))
+        self.assertEqual(res, [])
+        self.assertEqual(sent, [])
+
+    def test_zero_pii_payload_hmac_and_milestone_throttling(self):
+        from doctor import hooks
+        self.write_hooks({
+            "webhooks": [{
+                "name": "watcher",
+                "url": "https://example.invalid/hooks/secret-token-12345",
+                "enabled": True,
+                "min_repeat_delta": 10,
+                "min_repeat_seconds": 1800,
+                "secret": "top-secret-hmac-key",
+            }],
+            "commands": [],
+        })
+        self.assertEqual(os.stat(self.hooks_file).st_mode & 0o777, 0o600)
+
+        sent = []
+        opener = self._fake_opener(sent)
+        ev = core.event_from_journal(
+            coredump("mysecretapp", exe="/home/alice/bin/mysecretapp", cmd="/home/alice/bin/mysecretapp --token=SECRET999"),
+            uid=1000,
+            runner=fake_runner({}),
+        )
+        p1, is_new1 = self.store.record(ev, now=1000.0)
+        hooks.dispatch(p1, is_new1, self.store, now=1000.0, async_mode=False, opener=opener)
+        self.assertEqual(len(sent), 1)
+        pay = sent[0]["payload"]
+        self.assertEqual(pay["event"], "problem.new")
+        self.assertEqual(set(pay.keys()), {"event_id", "event", "problem"})
+        self.assertEqual(set(pay["problem"].keys()), {"id", "kind", "count", "origin"})
+        raw_txt = sent[0]["body"].decode("utf-8")
+        for forbidden in ("mysecretapp", "alice", "SECRET999", "title", "evidence", "command line"):
+            self.assertNotIn(forbidden, raw_txt)
+        # Verify HMAC signature over exact UTF-8 body
+        expected_sig = hooks.sign_body("top-secret-hmac-key", sent[0]["body"])
+        self.assertEqual(sent[0]["headers"].get("x-obuntu-doctor-signature"), expected_sig)
+
+        # Repeat #2 (delta 1, time +60s): suppressed
+        p2, is_new2 = self.store.record(ev, now=1060.0)
+        hooks.dispatch(p2, is_new2, self.store, now=1060.0, async_mode=False, opener=opener)
+        self.assertEqual(len(sent), 1)
+
+        # Repeat +10 counts too soon (+300s < 1800s): suppressed
+        ev_burst = dict(ev, count=9)
+        p11, is_new11 = self.store.record(ev_burst, now=1300.0)
+        hooks.dispatch(p11, is_new11, self.store, now=1300.0, async_mode=False, opener=opener)
+        self.assertEqual(len(sent), 1)
+
+        # Repeat once BOTH count delta >= 10 AND elapsed >= 1800s: fires problem.milestone
+        p12, is_new12 = self.store.record(ev, now=2900.0)
+        hooks.dispatch(p12, is_new12, self.store, now=2900.0, async_mode=False, opener=opener)
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[1]["payload"]["event"], "problem.milestone")
+        self.assertEqual(sent[1]["payload"]["problem"]["count"], 12)
+
+    def test_paused_quiet_disabled_cleartext_and_network_error_safety(self):
+        from doctor import hooks
+        self.write_hooks({
+            "webhooks": [
+                {"name": "disabled-one", "url": "https://example.invalid/a", "enabled": False},
+                {"name": "cleartext", "url": "http://remote.invalid/insecure", "enabled": True},
+                {"name": "failing", "url": "https://example.invalid/b", "enabled": True},
+            ],
+            "commands": [["/usr/bin/true", "--notify"]],
+        })
+        # Paused doctor never ingests or dispatches
+        from doctor.store import load_config, save_config
+        store_cfg = load_config(); store_cfg["enabled"] = False; save_config(store_cfg)
+        with mock.patch("doctor.hooks.dispatch") as disp:
+            ev = core.event_from_journal(coredump("obuntu-bar"), uid=1000, runner=fake_runner({}))
+            self.assertIsNone(core.ingest(ev, self.store))
+            disp.assert_not_called()
+        store_cfg["enabled"] = True; save_config(store_cfg)
+
+        # Quiet events (notification/task) never fire push hooks
+        with mock.patch("doctor.hooks.dispatch") as disp:
+            qev = core.event_from_task("Backup", "disk full", 1)
+            self.assertIsNotNone(core.ingest(qev, self.store))
+            disp.assert_not_called()
+
+        # Network errors and cleartext URLs never raise; local commands still get env vars
+        spawned = []
+        ev = core.event_from_journal(coredump("obuntu-bar", exe="/usr/local/bin/obuntu-bar"), uid=1000, runner=fake_runner({}))
+        p, is_new = self.store.record(ev)
+        res = hooks.dispatch(
+            p, is_new, self.store, async_mode=False,
+            opener=self._fake_opener([], exc=OSError("network down")),
+            spawn=lambda argv, env: spawned.append((argv, env)),
+        )
+        by_name = {r.get("name", r.get("command")): r for r in res}
+        self.assertNotIn("disabled-one", by_name)
+        self.assertFalse(by_name["cleartext"]["ok"])
+        self.assertFalse(by_name["failing"]["ok"])
+        self.assertEqual(len(spawned), 1)
+        self.assertEqual(spawned[0][0], ["/usr/bin/true", "--notify"])
+        self.assertEqual(spawned[0][1]["OBUNTU_DOCTOR_PROBLEM_ID"], p["id"])
+        self.assertEqual(spawned[0][1]["OBUNTU_DOCTOR_EVENT"], "problem.new")
+
+    def test_cli_hook_add_list_redacts_test_and_remove(self):
+        code, out, err = self.run_cli("hook", "add", "--name", "t3", "--url", "https://hooks.example.invalid/v1/super-secret-token-xyz", "--secret", "s3cr3t", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("super-secret-token-xyz", out)
+        self.assertNotIn("s3cr3t", out)
+
+        code, out, _ = self.run_cli("hook", "list", "--json")
+        self.assertEqual(code, 0)
+        listed = json.loads(out)["webhooks"]
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["url"], "https://hooks.example.invalid/v1/***")
+        self.assertEqual(listed[0]["secret"], "configured")
+        self.assertNotIn("super-secret-token-xyz", out)
+
+        sent = []
+        with mock.patch("doctor.hooks.urllib.request.urlopen", side_effect=self._fake_opener(sent)):
+            code, out, err = self.run_cli("hook", "test", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["payload"]["event"], "problem.test")
+        self.assertEqual(sent[0]["payload"]["problem"]["id"], "hook-test")
+
+        code, _, _ = self.run_cli("hook", "remove", "t3")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(self.run_cli("hook", "list", "--json")[1])["webhooks"], [])
+
+
+
 if __name__ == "__main__":
     unittest.main()
