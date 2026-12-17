@@ -777,7 +777,7 @@ class HookTests(Base):
     def test_absent_hooks_config_sends_nothing(self):
         from doctor import hooks
         sent = []
-        ev = core.event_from_journal(coredump("obuntu-bar", exe="/usr/local/bin/obuntu-bar"), uid=1000, runner=fake_runner({}))
+        ev = core.event_from_journal(coredump("obuntu-bar", exe="/usr/local/bin/obuntu-bar"), uid=os.getuid(), runner=fake_runner({}))
         p, is_new = self.store.record(ev)
         res = hooks.dispatch(p, is_new, self.store, async_mode=False, opener=self._fake_opener(sent))
         self.assertEqual(res, [])
@@ -802,7 +802,7 @@ class HookTests(Base):
         opener = self._fake_opener(sent)
         ev = core.event_from_journal(
             coredump("mysecretapp", exe="/home/alice/bin/mysecretapp", cmd="/home/alice/bin/mysecretapp --token=SECRET999"),
-            uid=1000,
+            uid=os.getuid(),
             runner=fake_runner({}),
         )
         p1, is_new1 = self.store.record(ev, now=1000.0)
@@ -851,7 +851,7 @@ class HookTests(Base):
         from doctor.store import load_config, save_config
         store_cfg = load_config(); store_cfg["enabled"] = False; save_config(store_cfg)
         with mock.patch("doctor.hooks.dispatch") as disp:
-            ev = core.event_from_journal(coredump("obuntu-bar"), uid=1000, runner=fake_runner({}))
+            ev = core.event_from_journal(coredump("obuntu-bar"), uid=os.getuid(), runner=fake_runner({}))
             self.assertIsNone(core.ingest(ev, self.store))
             disp.assert_not_called()
         store_cfg["enabled"] = True; save_config(store_cfg)
@@ -864,7 +864,7 @@ class HookTests(Base):
 
         # Network errors and cleartext URLs never raise; local commands still get env vars
         spawned = []
-        ev = core.event_from_journal(coredump("obuntu-bar", exe="/usr/local/bin/obuntu-bar"), uid=1000, runner=fake_runner({}))
+        ev = core.event_from_journal(coredump("obuntu-bar", exe="/usr/local/bin/obuntu-bar"), uid=os.getuid(), runner=fake_runner({}))
         p, is_new = self.store.record(ev)
         res = hooks.dispatch(
             p, is_new, self.store, async_mode=False,
