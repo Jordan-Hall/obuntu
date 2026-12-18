@@ -190,6 +190,38 @@ def vision_analyze(image_path: str) -> dict[str, Any]:
     }
 
 
+def find_llama_server() -> tuple[str, dict[str, str]]:
+    """Locate `llama-server` (including Obuntu's CUDA engine & Ollama's bundled binary) + env overrides."""
+    home = pathlib.Path.home()
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    data_root = pathlib.Path(xdg).expanduser() if xdg else (home / ".local/share")
+    env_override = os.environ.get("OBUNTU_LLAMA_SERVER", "").strip()
+
+    candidates: list[tuple[pathlib.Path, str]] = []
+    if env_override:
+        p = pathlib.Path(env_override).expanduser()
+        candidates.append((p, str(p.parent)))
+    cuda_engine = data_root / "obuntu/llm-engines/llama-cuda/llama-server"
+    candidates.append((cuda_engine, str(cuda_engine.parent)))
+    which = shutil.which("llama-server")
+    if which:
+        candidates.append((pathlib.Path(which), ""))
+    candidates.extend([
+        (pathlib.Path("/usr/local/lib/ollama/llama-server"), "/usr/local/lib/ollama:/usr/local/lib/ollama/cuda_v12"),
+        (pathlib.Path("/usr/lib/ollama/llama-server"), "/usr/lib/ollama:/usr/lib/ollama/cuda_v12"),
+        (pathlib.Path("/opt/llama.cpp/bin/llama-server"), "/opt/llama.cpp/bin"),
+    ])
+
+    for path, ld_dir in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            extra_env: dict[str, str] = {}
+            if ld_dir:
+                prev = os.environ.get("LD_LIBRARY_PATH", "")
+                extra_env["LD_LIBRARY_PATH"] = f"{ld_dir}:{prev}" if prev else ld_dir
+            return str(path), extra_env
+    return "", {}
+
+
 def _actor_quant_rank(path: pathlib.Path) -> tuple[int, int, str]:
     low = path.name.lower()
     # Prefer obuntu-actor-pro (4B MIT) when installed alongside 2B obuntu-actor
@@ -381,7 +413,7 @@ def find_pilot_model() -> dict[str, Any]:
         "mmproj": str(mmproj_path) if mmproj_path else "",
         "planner": str(s2_path) if s2_path else "",
         "source": source,
-        "llama_server": shutil.which("llama-server") or "",
+        "llama_server": find_llama_server()[0],
         "hint": hint,
     }
 
